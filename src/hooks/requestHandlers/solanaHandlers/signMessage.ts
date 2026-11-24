@@ -3,6 +3,7 @@ import {
   SOLANA_SIGNING_METHODS,
   solanaSignMessageSchema,
 } from "@/data/methods/Solana.methods";
+import { reportSessionError } from "@/hooks/requestHandlers/analytics/sessionErrorReporter";
 import {
   acceptRequest,
   Errors,
@@ -50,6 +51,7 @@ export async function signMessage(
     } catch (error) {
       // The dApp disconnected: there is nobody left to answer.
       if (isSignatureRequestCancelledError(error)) throw error;
+      reportSessionError(walletKit, error);
       await rejectRequest(walletKit, topic, id, Errors.txDeclined);
     }
   } else {
