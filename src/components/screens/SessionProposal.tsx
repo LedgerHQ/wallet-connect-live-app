@@ -17,7 +17,7 @@ import {
 } from "@/store/wallet-api.store";
 import { ResponsiveContainer } from "@/styles/styles";
 import { OneClickAuthPayload } from "@/types/types";
-import { formatUrl } from "@/utils/helper.util";
+import { formatUrl, getTrackedNetworks } from "@/utils/helper.util";
 import { tryDecodeURI } from "@/utils/image";
 import { Box, Button, Flex, InfiniteLoader, Text } from "@ledgerhq/react-ui";
 import { ArrowLeftMedium } from "@ledgerhq/react-ui/assets/icons";
@@ -88,11 +88,16 @@ export default function SessionProposal({
     [proposal],
   );
 
+  const trackedRequestedNetworks = useMemo(
+    () => getTrackedNetworks(requestedChains),
+    [requestedChains],
+  );
+
   useEffect(() => {
     analytics.page("Wallet Connect Session Request", {
       dapp: dApp,
       url: dAppUrl,
-      network: requestedChains,
+      ...trackedRequestedNetworks,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -120,7 +125,7 @@ export default function SessionProposal({
       page: "Wallet Connect Session Request",
       dapp: dApp,
       url: dAppUrl,
-      network: getTrackedApprovedChains(),
+      ...getTrackedNetworks(getTrackedApprovedChains()),
     });
     setApproving(true);
     if (isOneClickAuth) {
@@ -149,7 +154,7 @@ export default function SessionProposal({
       page: "Wallet Connect Session Request",
       dapp: dApp,
       url: dAppUrl,
-      network: requestedChains,
+      ...trackedRequestedNetworks,
     });
     setRejecting(true);
     if (isOneClickAuth) {
@@ -168,7 +173,7 @@ export default function SessionProposal({
     isOneClickAuth,
     rejectSession,
     rejectSessionAuthenticate,
-    requestedChains,
+    trackedRequestedNetworks,
   ]);
 
   const accountsByChain = useMemo(
