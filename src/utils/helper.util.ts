@@ -180,6 +180,13 @@ export const getCurrencyByChainId = (chainId: string) => {
   return elem?.[0] ?? chainId;
 };
 
+export const getTrackedNetworks = (chains: string[]) => ({
+  network: Array.from(new Set(chains.map(getCurrencyByChainId))),
+  unsupported_network: chains.filter(
+    (chain) => SUPPORTED_NETWORK[getCurrencyByChainId(chain)] === undefined,
+  ),
+});
+
 /**
  * Generic helper factory to build feature support checkers based on minimum wallet versions.
  * Returns a predicate that validates whether the provided walletInfo satisfies any of the
