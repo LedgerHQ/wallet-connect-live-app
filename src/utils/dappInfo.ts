@@ -24,3 +24,14 @@ export function getUrlOrigin(url: string | undefined): string | undefined {
     return undefined;
   }
 }
+
+export function getSessionPairingTopic(
+  walletKit: IWalletKit,
+  topic: string,
+): string | undefined {
+  try {
+    return walletKit.engine.signClient.session.get(topic)?.pairingTopic;
+  } catch {
+    return undefined;
+  }
+}

@@ -1,3 +1,4 @@
+import type { TrackedConnectionEntry } from "@/store/connectionEntry.store";
 import type { IWalletKit } from "@reown/walletkit";
 
 export type TrackEvent = (
@@ -22,6 +23,8 @@ export type SessionRequestProperties = {
   network: string;
   method: string;
   request_id: number;
+  entry: TrackedConnectionEntry;
+  flow_id: string | undefined;
 };
 
 export type SafeAnalyticsCallback = (
