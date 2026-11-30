@@ -10,6 +10,7 @@ import {
   getNamespace,
   getSafeRedirectUrl,
   getTicker,
+  getTrackedNetworks,
   isCosmosChain,
   isCosmosSupportEnabled,
   isDerivedAppPsbtSupportEnabled,
@@ -69,6 +70,40 @@ describe("Helper Util", () => {
   it("getColor", () => {
     const matic = getColor("polygon");
     expect(matic).toEqual(SUPPORTED_NETWORK.polygon.color);
+  });
+});
+
+describe("getTrackedNetworks", () => {
+  it("maps known chains to currency ids", () => {
+    expect(getTrackedNetworks(["eip155:1", "eip155:30"])).toEqual({
+      network: ["ethereum", "rsk"],
+      unsupported_network: [],
+    });
+  });
+
+  it("keeps unknown chains as raw ids in both properties", () => {
+    expect(
+      getTrackedNetworks(["eip155:137", "eip155:324", "optionalChain:1"]),
+    ).toEqual({
+      network: ["polygon", "eip155:324", "optionalChain:1"],
+      unsupported_network: ["eip155:324", "optionalChain:1"],
+    });
+  });
+
+  it("dedupes chains that map to the same currency id", () => {
+    expect(
+      getTrackedNetworks([
+        "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+        "solana:4sGjMW1sUnHzSxGspuhpqLDx6wiyjNtZ",
+      ]),
+    ).toEqual({ network: ["solana"], unsupported_network: [] });
+  });
+
+  it("returns empty arrays for no chains", () => {
+    expect(getTrackedNetworks([])).toEqual({
+      network: [],
+      unsupported_network: [],
+    });
   });
 });
 
