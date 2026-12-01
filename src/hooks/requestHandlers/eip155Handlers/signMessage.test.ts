@@ -158,6 +158,8 @@ describe("Testing sign message on EIP155", () => {
       topic,
       id,
       utils.Errors.userDecline,
+      undefined,
+      expect.any(Error),
     );
   });
 });

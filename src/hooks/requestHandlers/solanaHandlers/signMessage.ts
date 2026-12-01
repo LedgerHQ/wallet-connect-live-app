@@ -50,7 +50,14 @@ export async function signMessage(
     } catch (error) {
       // The dApp disconnected: there is nobody left to answer.
       if (isSignatureRequestCancelledError(error)) throw error;
-      await rejectRequest(walletKit, topic, id, Errors.txDeclined);
+      await rejectRequest(
+        walletKit,
+        topic,
+        id,
+        Errors.txDeclined,
+        undefined,
+        error,
+      );
     }
   } else {
     await rejectRequest(walletKit, topic, id, Errors.txDeclined);

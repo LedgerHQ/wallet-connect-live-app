@@ -53,10 +53,7 @@ describe("Testing sign typed data on EIP155", () => {
     );
 
     expect(sign).toHaveBeenCalledTimes(1);
-    expect(sign).toHaveBeenCalledWith(
-      account.id,
-      Buffer.from(message),
-    );
+    expect(sign).toHaveBeenCalledWith(account.id, Buffer.from(message));
     expect(utils.acceptRequest).toHaveBeenCalledTimes(1);
     expect(utils.acceptRequest).toHaveBeenCalledWith(
       walletKit,
@@ -128,6 +125,8 @@ describe("Testing sign typed data on EIP155", () => {
       topic,
       id,
       utils.Errors.msgDecline,
+      undefined,
+      expect.any(Error),
     );
   });
 });

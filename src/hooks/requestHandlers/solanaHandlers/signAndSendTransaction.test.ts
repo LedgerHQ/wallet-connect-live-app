@@ -241,6 +241,8 @@ describe("Testing sign transaction on Solana", () => {
       topic,
       id,
       utils.Errors.userDecline,
+      undefined,
+      expect.any(Error),
     );
 
     rejectRequestSpy.mockReset();

@@ -61,10 +61,7 @@ describe("Testing sign transaction on EIP155", () => {
     );
 
     expect(sign).toHaveBeenCalledTimes(1);
-    expect(sign).toHaveBeenCalledWith(
-      account.id,
-      expect.any(Object),
-    );
+    expect(sign).toHaveBeenCalledWith(account.id, expect.any(Object));
     expect(signAndBroadcast).not.toHaveBeenCalled();
     expect(utils.acceptRequest).toHaveBeenCalledTimes(1);
     expect(utils.acceptRequest).toHaveBeenCalledWith(
@@ -162,6 +159,8 @@ describe("Testing sign transaction on EIP155", () => {
       topic,
       id,
       utils.Errors.txDeclined,
+      undefined,
+      expect.any(Error),
     );
   });
 });

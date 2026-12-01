@@ -46,7 +46,10 @@ async function getAccounts(
 }
 
 async function send(
-  request: Extract<TEZOS_REQUESTS, { method: typeof TEZOS_SIGNING_METHODS.TEZOS_SEND }>,
+  request: Extract<
+    TEZOS_REQUESTS,
+    { method: typeof TEZOS_SIGNING_METHODS.TEZOS_SEND }
+  >,
   accounts: Account[],
   client: WalletAPIClient,
   walletKit: IWalletKit,
@@ -86,7 +89,14 @@ async function send(
     await acceptRequest(walletKit, topic, id, result);
   } catch (error) {
     if (isCanceledError(error)) {
-      await rejectRequest(walletKit, topic, id, Errors.txDeclined);
+      await rejectRequest(
+        walletKit,
+        topic,
+        id,
+        Errors.txDeclined,
+        undefined,
+        error,
+      );
     } else {
       throw error;
     }
@@ -94,7 +104,10 @@ async function send(
 }
 
 async function sign(
-  request: Extract<TEZOS_REQUESTS, { method: typeof TEZOS_SIGNING_METHODS.TEZOS_SIGN }>,
+  request: Extract<
+    TEZOS_REQUESTS,
+    { method: typeof TEZOS_SIGNING_METHODS.TEZOS_SIGN }
+  >,
   accounts: Account[],
   client: WalletAPIClient,
   walletKit: IWalletKit,
@@ -138,7 +151,14 @@ async function sign(
     await acceptRequest(walletKit, topic, id, result);
   } catch (error) {
     if (isCanceledError(error)) {
-      await rejectRequest(walletKit, topic, id, Errors.msgDecline);
+      await rejectRequest(
+        walletKit,
+        topic,
+        id,
+        Errors.msgDecline,
+        undefined,
+        error,
+      );
     } else {
       throw error;
     }
@@ -165,6 +185,12 @@ export async function handleTezosRequest(
       await sign(request, accounts, client, walletKit, topic, id);
       break;
     default:
-      await rejectRequest(walletKit, topic, id, Errors.unsupportedMethods, 5101);
+      await rejectRequest(
+        walletKit,
+        topic,
+        id,
+        Errors.unsupportedMethods,
+        5101,
+      );
   }
 }

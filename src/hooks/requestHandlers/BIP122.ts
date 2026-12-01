@@ -82,7 +82,14 @@ export async function handleBIP122Request(
           await acceptRequest(walletkit, topic, id, result);
         } catch (error) {
           if (isCanceledError(error)) {
-            await rejectRequest(walletkit, topic, id, Errors.userDecline);
+            await rejectRequest(
+              walletkit,
+              topic,
+              id,
+              Errors.userDecline,
+              undefined,
+              error,
+            );
           } else {
             throw error;
           }
@@ -114,7 +121,14 @@ export async function handleBIP122Request(
           await acceptRequest(walletkit, topic, id, result);
         } catch (error) {
           if (isCanceledError(error)) {
-            await rejectRequest(walletkit, topic, id, Errors.userDecline);
+            await rejectRequest(
+              walletkit,
+              topic,
+              id,
+              Errors.userDecline,
+              undefined,
+              error,
+            );
           } else {
             throw error;
           }
@@ -146,7 +160,14 @@ export async function handleBIP122Request(
           await acceptRequest(walletkit, topic, id, result);
         } catch (error) {
           if (isCanceledError(error)) {
-            await rejectRequest(walletkit, topic, id, Errors.txDeclined);
+            await rejectRequest(
+              walletkit,
+              topic,
+              id,
+              Errors.txDeclined,
+              undefined,
+              error,
+            );
           } else {
             throw error;
           }
@@ -251,7 +272,14 @@ export async function handleBIP122Request(
         await acceptRequest(walletkit, topic, id, result);
       } catch (error) {
         if (isCanceledError(error)) {
-          await rejectRequest(walletkit, topic, id, Errors.txDeclined);
+          await rejectRequest(
+            walletkit,
+            topic,
+            id,
+            Errors.txDeclined,
+            undefined,
+            error,
+          );
         } else {
           throw error;
         }
@@ -261,9 +289,10 @@ export async function handleBIP122Request(
     case BIP122_QUERY_METHODS.BIP122_GET_ACCOUNT_ADDRESSES: {
       // Some adapters (e.g. AppKit bitcoin adapter) send getAccountAddresses
       // without params. Fall back to the selected account for the session.
-      const params = request.params != null
-        ? bip122GetAccountAddressesSchema.parse(request.params)
-        : undefined;
+      const params =
+        request.params != null
+          ? bip122GetAccountAddressesSchema.parse(request.params)
+          : undefined;
 
       const selectedAddress = params?.account ?? sessionAddress;
 

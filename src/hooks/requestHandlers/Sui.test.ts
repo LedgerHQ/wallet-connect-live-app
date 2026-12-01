@@ -224,6 +224,8 @@ describe("handleSuiRequest", () => {
         topic,
         id,
         utils.Errors.txDeclined,
+        undefined,
+        expect.any(Error),
       );
     });
 
@@ -360,6 +362,8 @@ describe("handleSuiRequest", () => {
         topic,
         id,
         utils.Errors.txDeclined,
+        undefined,
+        expect.any(Error),
       );
     });
 

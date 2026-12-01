@@ -63,6 +63,7 @@ import {
   useQueryFn as usePendingProposalsQueryFn,
 } from "./usePendingProposals";
 import { queryKey as sessionsQueryKey } from "./useSessions";
+import { useSessionRequestAnalytics } from "./useSessionRequestAnalytics";
 
 function useWalletConnectStatus() {
   const core = useAtomValue(coreAtom);
@@ -144,10 +145,16 @@ export default function useWalletConnect() {
   );
 
   const accounts = useAccounts(client);
+
   const { track } = useAnalytics();
   // Topics of the sessions the dApp deleted, so their pending requests stop signing.
   const deletedTopicsRef = useRef(new Set<string>());
   const trackRef = useRef(track);
+  const {
+    startSessionRequestAnalytics,
+    expireSessionRequestAnalytics,
+    disconnectSessionRequestAnalytics,
+  } = useSessionRequestAnalytics(walletKit, track);
 
   useEffect(() => {
     trackRef.current = track;
@@ -241,6 +248,12 @@ export default function useWalletConnect() {
         isSessionDeleted,
       );
       let isCancelled = false;
+      const { analyticsWalletKit } = startSessionRequestAnalytics({
+        topic,
+        id,
+        chainId,
+        method: request.method,
+      });
 
       void (async () => {
         try {
@@ -252,7 +265,7 @@ export default function useWalletConnect() {
               chainId,
               accounts.data,
               requestClient,
-              walletKit,
+              analyticsWalletKit,
               queryClient,
               walletInfo,
               walletCapabilities,
@@ -265,7 +278,7 @@ export default function useWalletConnect() {
               chainId,
               accounts.data,
               requestClient,
-              walletKit,
+              analyticsWalletKit,
             );
           } else if (isBIP122Chain(chainId, request)) {
             const session = walletKit.engine.signClient.session.get(topic);
@@ -277,7 +290,7 @@ export default function useWalletConnect() {
             await handleBIP122Request(request, topic, id, chainId, {
               accounts: accounts.data,
               client: requestClient,
-              walletkit: walletKit,
+              walletkit: analyticsWalletKit,
               walletCapabilities,
               walletInfo,
               sessionAddress,
@@ -293,7 +306,7 @@ export default function useWalletConnect() {
               chainId,
               accounts.data,
               requestClient,
-              walletKit,
+              analyticsWalletKit,
             );
           } else if (
             isSolanaChain(chainId, request) &&
@@ -306,7 +319,7 @@ export default function useWalletConnect() {
               chainId,
               accounts.data,
               requestClient,
-              walletKit,
+              analyticsWalletKit,
             );
           } else if (
             isTezosChain(chainId, request) &&
@@ -327,7 +340,7 @@ export default function useWalletConnect() {
                 sessionTezosAddresses.has(account.address),
               ),
               requestClient,
-              walletKit,
+              analyticsWalletKit,
             );
           } else if (
             isCosmosChain(chainId, request) &&
@@ -348,7 +361,7 @@ export default function useWalletConnect() {
                 sessionCosmosAddresses.has(account.address),
               ),
               requestClient,
-              walletKit,
+              analyticsWalletKit,
             );
           } else if (
             isSuiChain(chainId, request) &&
@@ -369,12 +382,12 @@ export default function useWalletConnect() {
                 sessionSuiAddresses.has(account.address),
               ),
               requestClient,
-              walletKit,
+              analyticsWalletKit,
             );
           } else {
             console.error("Not Supported Chain");
             await rejectRequest(
-              walletKit,
+              analyticsWalletKit,
               topic,
               id,
               Errors.unsupportedChains,
@@ -413,7 +426,14 @@ export default function useWalletConnect() {
             },
           });
 
-          await rejectRequest(walletKit, topic, id, Errors.txDeclined);
+          await rejectRequest(
+            analyticsWalletKit,
+            topic,
+            id,
+            Errors.txDeclined,
+            undefined,
+            error,
+          );
         }
       })().finally(() => {
         setLoading(false);
@@ -431,12 +451,14 @@ export default function useWalletConnect() {
       t,
       setLoading,
       redirectToDapp,
+      startSessionRequestAnalytics,
     ],
   );
 
   const onSessionDeleted = useCallback(
     ({ topic }: SignClientTypes.EventArguments["session_delete"]) => {
       deletedTopicsRef.current.add(topic);
+      disconnectSessionRequestAnalytics(topic);
       // A sign request of the dApp may still wait for the user in Ledger Wallet. Once it is
       // cancelled, the queued request of another dApp can be handled.
       void cancelSignatureRequests(client, topic).finally(() =>
@@ -444,7 +466,14 @@ export default function useWalletConnect() {
       );
       void queryClient.invalidateQueries({ queryKey: sessionsQueryKey });
     },
-    [client, queryClient, walletKit],
+    [client, queryClient, walletKit, disconnectSessionRequestAnalytics],
+  );
+
+  const onSessionRequestExpire = useCallback(
+    ({ id }: WalletKitTypes.SessionRequestExpire) => {
+      expireSessionRequestAnalytics(id);
+    },
+    [expireSessionRequestAnalytics],
   );
 
   const setOneClickAuthPayload = useSetAtom(oneClickAuthPayloadAtom);
@@ -467,13 +496,11 @@ export default function useWalletConnect() {
 
   useEffect(() => {
     console.log("walletKit setup listeners");
-    // TODO: handle session_request_expire
-    // walletKit.on("session_request_expire", );
-
     // sign
     walletKit.on("proposal_expire", onProposalExpire);
     walletKit.on("session_proposal", onSessionProposal);
     walletKit.on("session_request", onSessionRequest);
+    walletKit.on("session_request_expire", onSessionRequestExpire);
     walletKit.on("session_delete", onSessionDeleted);
     walletKit.on("session_authenticate", onSessionAuthenticate);
 
@@ -485,6 +512,7 @@ export default function useWalletConnect() {
       walletKit.off("proposal_expire", onProposalExpire);
       walletKit.off("session_proposal", onSessionProposal);
       walletKit.off("session_request", onSessionRequest);
+      walletKit.off("session_request_expire", onSessionRequestExpire);
       walletKit.off("session_delete", onSessionDeleted);
       walletKit.off("session_authenticate", onSessionAuthenticate);
 
@@ -495,6 +523,7 @@ export default function useWalletConnect() {
     walletKit,
     onSessionProposal,
     onSessionRequest,
+    onSessionRequestExpire,
     onSessionDeleted,
     onProposalExpire,
     onSessionAuthenticate,

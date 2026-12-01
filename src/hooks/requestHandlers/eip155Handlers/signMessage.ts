@@ -34,7 +34,8 @@ export async function signMessage(
     );
   }
 
-  const isPersonalSign = request.method === EIP155_SIGNING_METHODS.PERSONAL_SIGN;
+  const isPersonalSign =
+    request.method === EIP155_SIGNING_METHODS.PERSONAL_SIGN;
   const params = ethSignSchema.parse(request.params);
   const address = isPersonalSign ? params[1] : params[0];
   const message = isPersonalSign ? params[0] : params[1];
@@ -57,7 +58,14 @@ export async function signMessage(
     await acceptRequest(walletKit, topic, id, result);
   } catch (error) {
     if (isCanceledError(error)) {
-      await rejectRequest(walletKit, topic, id, Errors.userDecline);
+      await rejectRequest(
+        walletKit,
+        topic,
+        id,
+        Errors.userDecline,
+        undefined,
+        error,
+      );
     } else {
       throw error;
     }

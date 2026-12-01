@@ -290,9 +290,8 @@ describe("handleBIP122Request — BIP122_SIGN_PSBT", () => {
 
   it("rejects with txDeclined when the user cancels during signing", async () => {
     const rejectSpy = vi.spyOn(utils, "rejectRequest");
-    const client = makeClient(() =>
-      Promise.reject(new Error("User cancelled")),
-    );
+    const cancel = new Error("User cancelled");
+    const client = makeClient(() => Promise.reject(cancel));
 
     await handleBIP122Request(
       {
@@ -315,6 +314,8 @@ describe("handleBIP122Request — BIP122_SIGN_PSBT", () => {
       topic,
       requestId,
       utils.Errors.txDeclined,
+      undefined,
+      expect.any(Error),
     );
   });
 
@@ -701,8 +702,8 @@ describe("handleBIP122Request — BIP122_GET_ACCOUNT_ADDRESSES", () => {
 
   it("rejects with userDecline when params are undefined and no session account matches", async () => {
     const rejectSpy = vi.spyOn(utils, "rejectRequest");
-    const client = makeClient(
-      () => Promise.resolve({ psbtSigned: "irrelevant" }),
+    const client = makeClient(() =>
+      Promise.resolve({ psbtSigned: "irrelevant" }),
     );
 
     await handleBIP122Request(
@@ -727,4 +728,58 @@ describe("handleBIP122Request — BIP122_GET_ACCOUNT_ADDRESSES", () => {
       utils.Errors.userDecline,
     );
   });
+});
+
+describe("handleBIP122Request — user cancellation", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it.each([
+    {
+      method: BIP122_SIGNING_METHODS.BIP122_SIGN_MESSAGE_LEGACY,
+      params: { address: testAddress!, message: "hello" },
+      expectedError: utils.Errors.userDecline,
+    },
+    {
+      method: BIP122_SIGNING_METHODS.BIP122_SIGN_MESSAGE,
+      params: { account: testAddress!, message: "hello" },
+      expectedError: utils.Errors.userDecline,
+    },
+    {
+      method: BIP122_SIGNING_METHODS.BIP122_SEND_TRANSFERT,
+      params: {
+        account: testAddress!,
+        recipientAddress: testAddress!,
+        amount: "1000",
+      },
+      expectedError: utils.Errors.txDeclined,
+    },
+  ])(
+    "reports the error and rejects $method when the user cancels",
+    async ({ method, params, expectedError }) => {
+      const cancel = new Error("User cancelled");
+      const client = {
+        message: { sign: vi.fn(() => Promise.reject(cancel)) },
+        transaction: {
+          signAndBroadcast: vi.fn(() => Promise.reject(cancel)),
+        },
+      } as unknown as WalletAPIClient;
+
+      await handleBIP122Request(
+        { method, params } as Parameters<typeof handleBIP122Request>[0],
+        topic,
+        requestId,
+        BTC_CHAIN_ID,
+        { accounts: [makeAccount()], client, walletkit },
+      );
+
+      expect(utils.rejectRequest).toHaveBeenCalledWith(
+        walletkit,
+        topic,
+        requestId,
+        expectedError,
+        undefined,
+        expect.any(Error),
+      );
+    },
+  );
 });

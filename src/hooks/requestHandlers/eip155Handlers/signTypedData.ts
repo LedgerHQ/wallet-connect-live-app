@@ -57,7 +57,14 @@ export async function signTypedData(
     await acceptRequest(walletKit, topic, id, result);
   } catch (error) {
     if (isCanceledError(error)) {
-      await rejectRequest(walletKit, topic, id, Errors.msgDecline);
+      await rejectRequest(
+        walletKit,
+        topic,
+        id,
+        Errors.msgDecline,
+        undefined,
+        error,
+      );
     } else {
       throw error;
     }

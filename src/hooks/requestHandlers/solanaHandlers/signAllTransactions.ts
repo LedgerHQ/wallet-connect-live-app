@@ -45,7 +45,14 @@ export async function signAllTransactions(
       signatures.push(signature.toString("base64"));
     } catch (error) {
       if (isCanceledError(error)) {
-        await rejectRequest(walletKit, topic, id, Errors.userDecline);
+        await rejectRequest(
+          walletKit,
+          topic,
+          id,
+          Errors.userDecline,
+          undefined,
+          error,
+        );
         return;
       } else {
         throw error;

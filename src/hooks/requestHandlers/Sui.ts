@@ -78,7 +78,14 @@ async function signTransaction(
     await acceptRequest(walletKit, topic, id, result);
   } catch (error) {
     if (isCanceledError(error)) {
-      await rejectRequest(walletKit, topic, id, Errors.txDeclined);
+      await rejectRequest(
+        walletKit,
+        topic,
+        id,
+        Errors.txDeclined,
+        undefined,
+        error,
+      );
     } else {
       throw error;
     }
@@ -127,7 +134,14 @@ async function signAndExecuteTransaction(
     await acceptRequest(walletKit, topic, id, result);
   } catch (error) {
     if (isCanceledError(error)) {
-      await rejectRequest(walletKit, topic, id, Errors.txDeclined);
+      await rejectRequest(
+        walletKit,
+        topic,
+        id,
+        Errors.txDeclined,
+        undefined,
+        error,
+      );
     } else {
       throw error;
     }

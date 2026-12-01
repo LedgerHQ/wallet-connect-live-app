@@ -105,7 +105,14 @@ async function signAmino(
     await acceptRequest(walletKit, topic, id, result);
   } catch (error) {
     if (isCanceledError(error)) {
-      await rejectRequest(walletKit, topic, id, Errors.txDeclined);
+      await rejectRequest(
+        walletKit,
+        topic,
+        id,
+        Errors.txDeclined,
+        undefined,
+        error,
+      );
     } else {
       throw error;
     }
@@ -130,6 +137,12 @@ export async function handleCosmosRequest(
       break;
     // cosmos_signDirect (protobuf) and anything else: coin-cosmos is amino-only.
     default:
-      await rejectRequest(walletKit, topic, id, Errors.unsupportedMethods, 5101);
+      await rejectRequest(
+        walletKit,
+        topic,
+        id,
+        Errors.unsupportedMethods,
+        5101,
+      );
   }
 }

@@ -171,6 +171,8 @@ describe("Testing sign message on Solana", () => {
       topic,
       id,
       utils.Errors.txDeclined,
+      undefined,
+      expect.any(Error),
     );
   });
 

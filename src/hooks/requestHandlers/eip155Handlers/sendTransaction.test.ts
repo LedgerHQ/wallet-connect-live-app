@@ -164,6 +164,8 @@ describe("Testing send transaction on EIP155", () => {
       topic,
       id,
       utils.Errors.txDeclined,
+      undefined,
+      expect.any(Error),
     );
   });
 });

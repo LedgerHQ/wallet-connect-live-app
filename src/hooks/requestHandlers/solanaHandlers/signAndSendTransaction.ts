@@ -55,7 +55,14 @@ export async function signAndSendTransaction(
     await acceptRequest(walletKit, topic, id, result);
   } catch (error) {
     if (isCanceledError(error)) {
-      await rejectRequest(walletKit, topic, id, Errors.userDecline);
+      await rejectRequest(
+        walletKit,
+        topic,
+        id,
+        Errors.userDecline,
+        undefined,
+        error,
+      );
     } else {
       throw error;
     }
