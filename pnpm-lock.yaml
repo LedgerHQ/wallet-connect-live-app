@@ -182,8 +182,8 @@ importers:
         specifier: ^0.16.4
         version: 0.16.5(@emotion/is-prop-valid@1.3.1)(@types/react@18.3.12)(react-dom@18.3.1(react@18.3.1))(react-native-svg@15.12.1(react-native@0.81.0(@babel/core@7.28.3(supports-color@5.5.0))(@react-native/metro-config@0.81.0(@babel/core@7.28.3(supports-color@5.5.0))(bufferutil@4.0.9)(supports-color@5.5.0)(utf-8-validate@5.0.10))(@types/react@18.3.12)(bufferutil@4.0.9)(react@18.3.1)(supports-color@5.5.0)(utf-8-validate@5.0.10))(react@18.3.1))(react@18.3.1)(styled-components@5.3.11(@babel/core@7.28.3(supports-color@5.5.0))(react-dom@18.3.1(react@18.3.1))(react-is@18.3.1)(react@18.3.1))(supports-color@5.5.0)
       '@ledgerhq/wallet-api-client':
-        specifier: ^1.17.0
-        version: 1.17.0(@ton/crypto@3.3.0)
+        specifier: ^1.19.0
+        version: 1.19.0(@ton/crypto@3.3.0)
       '@reown/walletkit':
         specifier: ^1.5.5
         version: 1.5.5(bufferutil@4.0.9)(react-native@0.81.0(@babel/core@7.28.3(supports-color@5.5.0))(@react-native/metro-config@0.81.0(@babel/core@7.28.3(supports-color@5.5.0))(bufferutil@4.0.9)(supports-color@5.5.0)(utf-8-validate@5.0.10))(@types/react@18.3.12)(bufferutil@4.0.9)(react@18.3.1)(supports-color@5.5.0)(utf-8-validate@5.0.10))(typescript@5.6.3)(utf-8-validate@5.0.10)(zod@4.1.1)
@@ -1335,8 +1335,14 @@ packages:
   '@ledgerhq/wallet-api-client@1.17.0':
     resolution: {integrity: sha512-etOLU7+s/wrARQK/WQ7tmUljuXOJjazDrbfEefAhARYxbIMDiN//vud0Vo0TjtAn9IFd8P81nAa2jry0+C8I/w==}
 
+  '@ledgerhq/wallet-api-client@1.19.0':
+    resolution: {integrity: sha512-B4anYDgQcFQe9FeeTV9WbNjUx5hkyFymxKDMfrZ3qFSsYZ9cyxlpa04G7st03PCT7ID6tqxlEGU9ge4cPvmlCA==}
+
   '@ledgerhq/wallet-api-core@2.2.0':
     resolution: {integrity: sha512-6n+b3HZP8M3oeTYXQIqChHfIEfPBND+v8h6ZhCNuEzmOh/Qlv7gXni4uEDrcNKPfzpOHJoNM4kRyTw5tXQh0bQ==}
+
+  '@ledgerhq/wallet-api-core@2.5.0':
+    resolution: {integrity: sha512-R6/WlXrpWRX2dBHqkrXSvaZeSuAP4pT9X0o7VDsRd3pan6fTLitC2cKDQ0cgSRSnY9P8sqHKeak9Y+JVILZ0Ig==}
 
   '@ledgerhq/wallet-api-server@3.6.0':
     resolution: {integrity: sha512-eYlpaY34rnUsD8NQrXVJMu/84H4j/FcTOttRT/Ok/qoXPZZp89PJO5IC2atW9872HGD/BAp7zctNFUhRgnJxJw==}
@@ -6779,7 +6785,26 @@ snapshots:
       - '@ton/crypto'
       - encoding
 
+  '@ledgerhq/wallet-api-client@1.19.0(@ton/crypto@3.3.0)':
+    dependencies:
+      '@ledgerhq/hw-transport': 6.37.0
+      '@ledgerhq/wallet-api-core': 2.5.0(@ton/crypto@3.3.0)
+      bignumber.js: 9.3.1
+    transitivePeerDependencies:
+      - '@ton/crypto'
+      - encoding
+
   '@ledgerhq/wallet-api-core@2.2.0(@ton/crypto@3.3.0)':
+    dependencies:
+      '@stacks/transactions': 6.17.0
+      '@ton/core': 0.62.1(@ton/crypto@3.3.0)
+      bignumber.js: 9.3.1
+      zod: 4.4.3
+    transitivePeerDependencies:
+      - '@ton/crypto'
+      - encoding
+
+  '@ledgerhq/wallet-api-core@2.5.0(@ton/crypto@3.3.0)':
     dependencies:
       '@stacks/transactions': 6.17.0
       '@ton/core': 0.62.1(@ton/crypto@3.3.0)
