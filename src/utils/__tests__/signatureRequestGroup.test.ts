@@ -13,7 +13,10 @@ function createClient() {
     signRaw: vi.fn().mockResolvedValue({}),
   };
   const message = { sign: vi.fn().mockResolvedValue("signature") };
-  const bitcoin = { getAddresses: vi.fn() };
+  const bitcoin = {
+    getAddresses: vi.fn(),
+    signPsbt: vi.fn().mockResolvedValue({ psbtSigned: "psbt" }),
+  };
   const request = vi.fn().mockResolvedValue({ cancelled: 1 });
   const client = {
     transaction,
@@ -65,6 +68,34 @@ describe("withSignatureRequestGroup", () => {
     );
   });
 
+  it("adds the session topic to the meta of bitcoin.signPsbt", async () => {
+    const { client, bitcoin } = createClient();
+    const scoped = withSignatureRequestGroup(client, "topic-1");
+
+    await scoped.bitcoin.signPsbt("account", "psbt", false);
+    await scoped.bitcoin.signPsbt("account", "psbt", true, {
+      hwAppId: "Bitcoin",
+    });
+
+    const meta = { requestGroupId: "topic-1" };
+    expect(bitcoin.signPsbt).toHaveBeenNthCalledWith(
+      1,
+      "account",
+      "psbt",
+      false,
+      undefined,
+      meta,
+    );
+    expect(bitcoin.signPsbt).toHaveBeenNthCalledWith(
+      2,
+      "account",
+      "psbt",
+      true,
+      { hwAppId: "Bitcoin" },
+      meta,
+    );
+  });
+
   it("keeps the meta the caller already passed", async () => {
     const { client, transaction } = createClient();
     const scoped = withSignatureRequestGroup(client, "topic-1");
@@ -111,6 +142,10 @@ describe("withSignatureRequestGroup", () => {
     expect(transaction.sign).toHaveBeenCalledTimes(1);
     expect(transaction.signRaw).not.toHaveBeenCalled();
     expect(message.sign).not.toHaveBeenCalled();
+    await expect(
+      scoped.bitcoin.signPsbt("account", "psbt"),
+    ).rejects.toSatisfy(isSignatureRequestCancelledError);
+    expect(bitcoin.signPsbt).not.toHaveBeenCalled();
 
     void scoped.bitcoin.getAddresses("account", ["payment"]);
     expect(bitcoin.getAddresses).toHaveBeenCalled();
