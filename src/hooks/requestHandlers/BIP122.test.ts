@@ -341,6 +341,33 @@ describe("handleBIP122Request — BIP122_SIGN_PSBT", () => {
       ),
     ).rejects.toThrow("Network failure");
   });
+
+  it("re-throws SignatureRequestCancelled without replying to the deleted session", async () => {
+    const rejectSpy = vi.spyOn(utils, "rejectRequest");
+    const cancelled = new Error("The Live App cancelled the sign request");
+    cancelled.name = "SignatureRequestCancelled";
+    const client = makeClient(() => Promise.reject(cancelled));
+
+    await expect(
+      handleBIP122Request(
+        {
+          method: BIP122_SIGNING_METHODS.BIP122_SIGN_PSBT,
+          params: { account: testAddress!, psbt: testPsbt },
+        },
+        topic,
+        requestId,
+        BTC_CHAIN_ID,
+        {
+          accounts: [makeAccount()],
+          client,
+          walletkit,
+          walletCapabilities: ["bitcoin.signPsbt"],
+        },
+      ),
+    ).rejects.toBe(cancelled);
+
+    expect(rejectSpy).not.toHaveBeenCalled();
+  });
 });
 
 describe("handleBIP122Request — BIP122_SIGN_PSBT device app selection", () => {

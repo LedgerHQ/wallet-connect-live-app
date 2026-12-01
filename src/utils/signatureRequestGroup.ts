@@ -14,6 +14,7 @@ type Meta = Record<string, unknown>;
 const META_ARGUMENT_INDEX = {
   transaction: { sign: 3, signAndBroadcast: 3, signRaw: 4 },
   message: { sign: 3 },
+  bitcoin: { signPsbt: 4 },
 } as const;
 
 type Module = keyof typeof META_ARGUMENT_INDEX;

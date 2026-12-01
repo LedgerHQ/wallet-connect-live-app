@@ -13,7 +13,10 @@ function createClient() {
     signRaw: vi.fn().mockResolvedValue({}),
   };
   const message = { sign: vi.fn().mockResolvedValue("signature") };
-  const bitcoin = { getAddresses: vi.fn() };
+  const bitcoin = {
+    getAddresses: vi.fn(),
+    signPsbt: vi.fn().mockResolvedValue({ psbtSigned: "signed" }),
+  };
   const request = vi.fn().mockResolvedValue({ cancelled: 1 });
   const client = {
     transaction,
@@ -26,7 +29,7 @@ function createClient() {
 
 describe("withSignatureRequestGroup", () => {
   it("adds the session topic to the meta of the sign methods", async () => {
-    const { client, transaction, message } = createClient();
+    const { client, transaction, message, bitcoin } = createClient();
     const scoped = withSignatureRequestGroup(client, "topic-1");
     const liveTx = { family: "ethereum" } as never;
 
@@ -36,6 +39,7 @@ describe("withSignatureRequestGroup", () => {
     });
     await scoped.transaction.signRaw("account", "raw", true);
     await scoped.message.sign("account", Buffer.from("hello"));
+    await scoped.bitcoin.signPsbt("account", "psbt", false);
 
     const meta = { requestGroupId: "topic-1" };
     expect(transaction.sign).toHaveBeenCalledWith(
@@ -60,6 +64,13 @@ describe("withSignatureRequestGroup", () => {
     expect(message.sign).toHaveBeenCalledWith(
       "account",
       Buffer.from("hello"),
+      undefined,
+      meta,
+    );
+    expect(bitcoin.signPsbt).toHaveBeenCalledWith(
+      "account",
+      "psbt",
+      false,
       undefined,
       meta,
     );
@@ -107,10 +118,14 @@ describe("withSignatureRequestGroup", () => {
     await expect(
       scoped.transaction.signRaw("account", "raw"),
     ).rejects.toSatisfy(isSignatureRequestCancelledError);
+    await expect(
+      scoped.bitcoin.signPsbt("account", "psbt"),
+    ).rejects.toSatisfy(isSignatureRequestCancelledError);
 
     expect(transaction.sign).toHaveBeenCalledTimes(1);
     expect(transaction.signRaw).not.toHaveBeenCalled();
     expect(message.sign).not.toHaveBeenCalled();
+    expect(bitcoin.signPsbt).not.toHaveBeenCalled();
 
     void scoped.bitcoin.getAddresses("account", ["payment"]);
     expect(bitcoin.getAddresses).toHaveBeenCalled();
