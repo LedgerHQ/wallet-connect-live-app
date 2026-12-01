@@ -4,11 +4,6 @@ import type { Account, WalletAPIClient } from "@ledgerhq/wallet-api-client";
 import type { IWalletKit } from "@reown/walletkit";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { signTransaction } from "./signTransaction";
-import { reportSessionError } from "@/hooks/requestHandlers/analytics/sessionErrorReporter";
-
-vi.mock("@/hooks/requestHandlers/analytics/sessionErrorReporter", () => ({
-  reportSessionError: vi.fn(),
-}));
 
 vi.mock("@/hooks/requestHandlers/utils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/requestHandlers/utils")>()),
@@ -164,11 +159,8 @@ describe("Testing sign transaction on EIP155", () => {
       topic,
       id,
       utils.Errors.txDeclined,
-    );
-    expect(reportSessionError).toHaveBeenCalledTimes(1);
-    expect(reportSessionError).toHaveBeenCalledWith(
-      walletKit,
-      expect.objectContaining({ message: "User cancelled" }),
+      undefined,
+      expect.any(Error),
     );
   });
 });

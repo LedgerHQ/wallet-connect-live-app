@@ -6,7 +6,6 @@ import type { IWalletKit } from "@reown/walletkit";
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
-import { reportSessionError } from "../requestHandlers/analytics/sessionErrorReporter";
 import { SignRequestEvent } from "../requestHandlers/analytics/signRequestReporter";
 import type { TrackEvent } from "../requestHandlers/analytics/types";
 import { acceptRequest, Errors, rejectRequest } from "../requestHandlers/utils";
@@ -123,15 +122,35 @@ describe("useSessionRequestAnalytics", () => {
       new ServerError(createNotImplementedByWallet("transaction.sign")),
       { error: "ServerError", error_extra: "not_implemented_by_wallet" },
     ],
+    [new Error("User cancelled"), { error: "UserCancelled" }],
+    [new Error("Canceled by user"), { error: "UserCancelled" }],
     [new ZodError([]), { error: "ZodError" }],
     [new Error("Unsupported Tezos address: tz1abc"), { error: "unknown" }],
   ])("adds the error fields to a failure", async (error, errorFields) => {
     const { analyticsWalletKit } =
       mount().result.current.startSessionRequestAnalytics(signRequest);
 
-    reportSessionError(analyticsWalletKit, error);
-    await rejectRequest(analyticsWalletKit, "topic-1", 42, Errors.txDeclined);
+    await rejectRequest(
+      analyticsWalletKit,
+      "topic-1",
+      42,
+      Errors.txDeclined,
+      undefined,
+      error,
+    );
 
+    expect(respondSessionRequest).toHaveBeenCalledWith({
+      topic: "topic-1",
+      response: {
+        id: 42,
+        jsonrpc: "2.0",
+        error: { code: 5000, message: Errors.txDeclined },
+      },
+    });
+    expect(sentAnalyticsEvents()).toEqual([
+      SignRequestEvent.received,
+      SignRequestEvent.failed,
+    ]);
     expect(track).toHaveBeenLastCalledWith(SignRequestEvent.failed, {
       ...requestProperties,
       response_message: "transaction_declined",
@@ -174,12 +193,6 @@ describe("useSessionRequestAnalytics", () => {
       const { result } = mount();
       const { analyticsWalletKit } =
         result.current.startSessionRequestAnalytics(signRequest);
-      reportSessionError(
-        analyticsWalletKit,
-        Object.assign(new Error("User refused"), {
-          name: "UserRefusedOnDevice",
-        }),
-      );
       sessionGet.mockImplementation(() => {
         throw new Error("No matching key. session: topic-1");
       });
@@ -200,7 +213,6 @@ describe("useSessionRequestAnalytics", () => {
         ...requestProperties,
         response_message: "user_disconnected",
         response_code: 6000,
-        error: "UserRefusedOnDevice",
       });
     },
   );
@@ -236,6 +248,80 @@ describe("useSessionRequestAnalytics", () => {
       SignRequestEvent.succeeded,
     ]);
     expect(respondSessionRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it("settles the pending requests of a deleted session as a disconnection", async () => {
+    const { result } = mount();
+    const { analyticsWalletKit } =
+      result.current.startSessionRequestAnalytics(signRequest);
+    result.current.startSessionRequestAnalytics({
+      ...signRequest,
+      id: 44,
+      topic: "topic-2",
+    });
+
+    result.current.disconnectSessionRequestAnalytics("topic-1");
+
+    expect(sentAnalyticsEvents()).toEqual([
+      SignRequestEvent.received,
+      SignRequestEvent.received,
+      SignRequestEvent.failed,
+    ]);
+    expect(track).toHaveBeenLastCalledWith(SignRequestEvent.failed, {
+      ...requestProperties,
+      response_message: "user_disconnected",
+      response_code: 6000,
+    });
+
+    await rejectRequest(
+      analyticsWalletKit,
+      "topic-1",
+      42,
+      Errors.userDecline,
+      undefined,
+      new Error("User cancelled"),
+    );
+    result.current.expireSessionRequestAnalytics(42);
+    result.current.disconnectSessionRequestAnalytics("topic-1");
+
+    expect(sentAnalyticsEvents()).toHaveLength(3);
+
+    result.current.expireSessionRequestAnalytics(44);
+    expect(track).toHaveBeenLastCalledWith(
+      SignRequestEvent.expired,
+      expect.objectContaining({ request_id: 44 }),
+    );
+  });
+
+  it("ignores a deleted session without pending requests", () => {
+    mount().result.current.disconnectSessionRequestAnalytics("topic-1");
+
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  it("does not track a non-signing request of a deleted session", () => {
+    const { result } = mount();
+    result.current.startSessionRequestAnalytics(queryRequest);
+
+    result.current.disconnectSessionRequestAnalytics("topic-1");
+
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["https://app.uniswap.org/swap?token=abc#frag", "https://app.uniswap.org"],
+    ["not a url", undefined],
+  ])("tracks only the origin of the dApp url %s", (url, expected) => {
+    sessionGet.mockReturnValue({
+      peer: { metadata: { name: "Uniswap", url } },
+    });
+
+    mount().result.current.startSessionRequestAnalytics(signRequest);
+
+    expect(track).toHaveBeenCalledWith(SignRequestEvent.received, {
+      ...requestProperties,
+      url: expected,
+    });
   });
 
   it("tracks the expiry of a pending request with its details", () => {
@@ -335,8 +421,14 @@ describe("useSessionRequestAnalytics", () => {
       const { analyticsWalletKit } =
         mount().result.current.startSessionRequestAnalytics(queryRequest);
 
-      reportSessionError(analyticsWalletKit, new ZodError([]));
-      await rejectRequest(analyticsWalletKit, "topic-1", 43, Errors.txDeclined);
+      await rejectRequest(
+        analyticsWalletKit,
+        "topic-1",
+        43,
+        Errors.txDeclined,
+        undefined,
+        new ZodError([]),
+      );
 
       expect(respondSessionRequest).toHaveBeenCalledTimes(1);
       expect(track).not.toHaveBeenCalled();
@@ -406,6 +498,9 @@ describe("useSessionRequestAnalytics", () => {
       );
       expect(result.current.expireSessionRequestAnalytics).toBe(
         first.expireSessionRequestAnalytics,
+      );
+      expect(result.current.disconnectSessionRequestAnalytics).toBe(
+        first.disconnectSessionRequestAnalytics,
       );
     });
 

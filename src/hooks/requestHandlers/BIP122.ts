@@ -29,7 +29,6 @@ import type {
   WalletInfo,
 } from "@ledgerhq/wallet-api-client";
 import type { IWalletKit } from "@reown/walletkit";
-import { reportSessionError } from "./analytics/sessionErrorReporter";
 import {
   acceptRequest,
   Errors,
@@ -83,8 +82,14 @@ export async function handleBIP122Request(
           await acceptRequest(walletkit, topic, id, result);
         } catch (error) {
           if (isCanceledError(error)) {
-            reportSessionError(walletkit, error);
-            await rejectRequest(walletkit, topic, id, Errors.userDecline);
+            await rejectRequest(
+              walletkit,
+              topic,
+              id,
+              Errors.userDecline,
+              undefined,
+              error,
+            );
           } else {
             throw error;
           }
@@ -116,8 +121,14 @@ export async function handleBIP122Request(
           await acceptRequest(walletkit, topic, id, result);
         } catch (error) {
           if (isCanceledError(error)) {
-            reportSessionError(walletkit, error);
-            await rejectRequest(walletkit, topic, id, Errors.userDecline);
+            await rejectRequest(
+              walletkit,
+              topic,
+              id,
+              Errors.userDecline,
+              undefined,
+              error,
+            );
           } else {
             throw error;
           }
@@ -149,8 +160,14 @@ export async function handleBIP122Request(
           await acceptRequest(walletkit, topic, id, result);
         } catch (error) {
           if (isCanceledError(error)) {
-            reportSessionError(walletkit, error);
-            await rejectRequest(walletkit, topic, id, Errors.txDeclined);
+            await rejectRequest(
+              walletkit,
+              topic,
+              id,
+              Errors.txDeclined,
+              undefined,
+              error,
+            );
           } else {
             throw error;
           }
@@ -255,8 +272,14 @@ export async function handleBIP122Request(
         await acceptRequest(walletkit, topic, id, result);
       } catch (error) {
         if (isCanceledError(error)) {
-          reportSessionError(walletkit, error);
-          await rejectRequest(walletkit, topic, id, Errors.txDeclined);
+          await rejectRequest(
+            walletkit,
+            topic,
+            id,
+            Errors.txDeclined,
+            undefined,
+            error,
+          );
         } else {
           throw error;
         }

@@ -5,10 +5,11 @@ import {
 } from "@ledgerhq/wallet-api-client";
 import { getSdkError } from "@walletconnect/utils";
 import { ZodError } from "zod";
-import { CANCELED_ERROR_NAMES, Errors } from "../utils";
+import { CANCELED_ERROR_NAMES, Errors, isCanceledError } from "../utils";
 import type { SessionError } from "./types";
 
 export const UNKNOWN_ERROR = "unknown";
+export const USER_CANCELLED_ERROR = "UserCancelled";
 
 const ERROR_MESSAGE_FORMATTED: Record<string, string> = {
   [Errors.userDecline]: "user_rejected",
@@ -40,5 +41,6 @@ export const toSessionError = (error: unknown): SessionError => {
   if (error instanceof Error && TRACKABLE_ERROR_NAMES.includes(error.name)) {
     return { error: error.name };
   }
+  if (isCanceledError(error)) return { error: USER_CANCELLED_ERROR };
   return { error: UNKNOWN_ERROR };
 };

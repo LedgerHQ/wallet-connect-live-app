@@ -1,10 +1,13 @@
-import { getDappInfo } from "@/utils/dappInfo";
+import { getDappInfo, getUrlOrigin } from "@/utils/dappInfo";
 import type { IWalletKit } from "@reown/walletkit";
 import { getSdkError } from "@walletconnect/utils";
 import { useCallback, useEffect, useRef } from "react";
 import { sessionRequestReporters } from "./requestHandlers/analytics";
 import { toSessionError } from "./requestHandlers/analytics/common";
-import { registerSessionErrorReporter } from "./requestHandlers/analytics/sessionErrorReporter";
+import {
+  getResponseCause,
+  hasResponseCause,
+} from "./requestHandlers/analytics/responseCause";
 import type {
   SafeAnalyticsCallback,
   SessionError,
@@ -23,12 +26,18 @@ const hasActiveSession = (walletKit: IWalletKit, topic: string) => {
   }
 };
 
+type PendingRequest = {
+  topic: string;
+  disconnect: () => void;
+  expire: () => void;
+};
+
 export function useSessionRequestAnalytics(
   walletKit: IWalletKit,
   track: TrackEvent,
 ) {
   const trackRef = useRef(track);
-  const pendingRequestsRef = useRef(new Map<number, () => void>());
+  const pendingRequestsRef = useRef(new Map<number, PendingRequest>());
 
   useEffect(() => {
     trackRef.current = track;
@@ -51,7 +60,7 @@ export function useSessionRequestAnalytics(
       const dapp = getDappInfo(walletKit, topic);
       const properties = {
         dapp: dapp.name,
-        url: dapp.url,
+        url: getUrlOrigin(dapp.url),
         network: chainId,
         method,
         request_id: id,
@@ -60,21 +69,44 @@ export function useSessionRequestAnalytics(
         reporter.supportsMethod(method),
       );
       let settled = false;
-      let sessionError: SessionError | undefined;
 
       const settle = (
         notify: (reporter: SessionRequestAnalyticsReporter) => void,
       ) => {
         if (settled) return;
         settled = true;
-        if (pendingRequests.get(id) === expire) {
+        if (pendingRequests.get(id) === pending) {
           pendingRequests.delete(id);
         }
         reporters.forEach(notify);
       };
 
-      const expire = () =>
-        settle((reporter) => reporter.onExpire(safeSendAnalytics, properties));
+      const notifyResponse = (
+        response: SessionRequestResponse,
+        sessionError?: SessionError,
+      ) =>
+        settle((reporter) =>
+          reporter.onResponse(
+            safeSendAnalytics,
+            response,
+            properties,
+            sessionError,
+          ),
+        );
+
+      const pending: PendingRequest = {
+        topic,
+        disconnect: () =>
+          notifyResponse({
+            id,
+            jsonrpc: "2.0",
+            error: getSdkError("USER_DISCONNECTED"),
+          }),
+        expire: () =>
+          settle((reporter) =>
+            reporter.onExpire(safeSendAnalytics, properties),
+          ),
+      };
 
       const analyticsWalletKit = new Proxy(walletKit, {
         get(target, property) {
@@ -82,28 +114,18 @@ export function useSessionRequestAnalytics(
             return async (
               params: Parameters<IWalletKit["respondSessionRequest"]>[0],
             ) => {
-              const notifyResponse = (response: SessionRequestResponse) =>
-                settle((reporter) =>
-                  reporter.onResponse(
-                    safeSendAnalytics,
-                    response,
-                    properties,
-                    sessionError,
-                  ),
-                );
+              const sessionError = hasResponseCause(params.response)
+                ? toSessionError(getResponseCause(params.response))
+                : undefined;
               const result = await target
                 .respondSessionRequest(params)
                 .catch((error: unknown) => {
                   if (!hasActiveSession(target, topic)) {
-                    notifyResponse({
-                      id,
-                      jsonrpc: "2.0",
-                      error: getSdkError("USER_DISCONNECTED"),
-                    });
+                    pending.disconnect();
                   }
                   throw error;
                 });
-              notifyResponse(params.response);
+              notifyResponse(params.response, sessionError);
               return result;
             };
           }
@@ -111,11 +133,7 @@ export function useSessionRequestAnalytics(
         },
       });
 
-      registerSessionErrorReporter(analyticsWalletKit, (error) => {
-        sessionError = toSessionError(error);
-      });
-
-      pendingRequests.set(id, expire);
+      pendingRequests.set(id, pending);
       reporters.forEach((reporter) =>
         reporter.onStart(safeSendAnalytics, properties),
       );
@@ -126,8 +144,18 @@ export function useSessionRequestAnalytics(
   );
 
   const expireSessionRequestAnalytics = useCallback((id: number) => {
-    pendingRequestsRef.current.get(id)?.();
+    pendingRequestsRef.current.get(id)?.expire();
   }, []);
 
-  return { startSessionRequestAnalytics, expireSessionRequestAnalytics };
+  const disconnectSessionRequestAnalytics = useCallback((topic: string) => {
+    [...pendingRequestsRef.current.values()]
+      .filter((pending) => pending.topic === topic)
+      .forEach((pending) => pending.disconnect());
+  }, []);
+
+  return {
+    startSessionRequestAnalytics,
+    expireSessionRequestAnalytics,
+    disconnectSessionRequestAnalytics,
+  };
 }

@@ -10,7 +10,6 @@ import { getAccountWithAddressAndChainId } from "@/utils/generic";
 import { encodeTezosSignature, tezosSignatureAlgo } from "@/utils/tezos";
 import type { Account, WalletAPIClient } from "@ledgerhq/wallet-api-client";
 import type { IWalletKit } from "@reown/walletkit";
-import { reportSessionError } from "./analytics/sessionErrorReporter";
 import { acceptRequest, Errors, isCanceledError, rejectRequest } from "./utils";
 
 const LEDGER_LIVE_CURRENCY = "tezos";
@@ -90,8 +89,14 @@ async function send(
     await acceptRequest(walletKit, topic, id, result);
   } catch (error) {
     if (isCanceledError(error)) {
-      reportSessionError(walletKit, error);
-      await rejectRequest(walletKit, topic, id, Errors.txDeclined);
+      await rejectRequest(
+        walletKit,
+        topic,
+        id,
+        Errors.txDeclined,
+        undefined,
+        error,
+      );
     } else {
       throw error;
     }
@@ -146,8 +151,14 @@ async function sign(
     await acceptRequest(walletKit, topic, id, result);
   } catch (error) {
     if (isCanceledError(error)) {
-      reportSessionError(walletKit, error);
-      await rejectRequest(walletKit, topic, id, Errors.msgDecline);
+      await rejectRequest(
+        walletKit,
+        topic,
+        id,
+        Errors.msgDecline,
+        undefined,
+        error,
+      );
     } else {
       throw error;
     }

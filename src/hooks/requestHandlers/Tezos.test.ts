@@ -6,11 +6,6 @@ import type { IWalletKit } from "@reown/walletkit";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { handleTezosRequest } from "./Tezos";
 import * as utils from "./utils";
-import { reportSessionError } from "./analytics/sessionErrorReporter";
-
-vi.mock("./analytics/sessionErrorReporter", () => ({
-  reportSessionError: vi.fn(),
-}));
 
 vi.mock("./utils", async (importOriginal) => ({
   ...(await importOriginal<typeof utils>()),
@@ -243,11 +238,8 @@ describe("handleTezosRequest", () => {
         topic,
         id,
         utils.Errors.txDeclined,
-      );
-      expect(reportSessionError).toHaveBeenCalledTimes(1);
-      expect(reportSessionError).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ message: "cancelled" }),
+        undefined,
+        expect.any(Error),
       );
     });
   });
@@ -392,11 +384,8 @@ describe("handleTezosRequest", () => {
         topic,
         id,
         utils.Errors.msgDecline,
-      );
-      expect(reportSessionError).toHaveBeenCalledTimes(1);
-      expect(reportSessionError).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ message: "cancelled" }),
+        undefined,
+        expect.any(Error),
       );
     });
   });

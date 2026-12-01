@@ -10,7 +10,12 @@ import {
 import { describe, expect, it } from "vitest";
 import { ZodError } from "zod";
 import { Errors } from "../utils";
-import { formatErrorMessage, toSessionError, UNKNOWN_ERROR } from "./common";
+import {
+  formatErrorMessage,
+  toSessionError,
+  UNKNOWN_ERROR,
+  USER_CANCELLED_ERROR,
+} from "./common";
 
 describe("formatErrorMessage", () => {
   it.each([
@@ -82,6 +87,15 @@ describe("toSessionError", () => {
 
     expect(toSessionError(error)).toEqual({ error: "UserRefusedOnDevice" });
   });
+
+  it.each(["User cancelled", "Canceled by user"])(
+    "maps the known cancellation message %s to a fixed label",
+    (message) => {
+      expect(toSessionError(new Error(message))).toEqual({
+        error: USER_CANCELLED_ERROR,
+      });
+    },
+  );
 
   it("maps an error with a name outside the allowlist to unknown", () => {
     const error = Object.assign(new Error("Device locked"), {

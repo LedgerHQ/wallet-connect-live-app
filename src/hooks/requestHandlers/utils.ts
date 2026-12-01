@@ -1,5 +1,6 @@
 import type { IWalletKit } from "@reown/walletkit";
 import { stripHexPrefix } from "@/utils/currencyFormatter/helpers";
+import { attachResponseCause } from "./analytics/responseCause";
 
 export enum Errors {
   userDecline = "User rejected",
@@ -50,17 +51,20 @@ export const rejectRequest = (
   id: number,
   message: Errors,
   code = 5000,
+  cause?: unknown,
 ) => {
+  const response = {
+    id,
+    jsonrpc: "2.0" as const,
+    error: {
+      code,
+      message,
+    },
+  };
   return walletKit.respondSessionRequest({
     topic,
-    response: {
-      id,
-      jsonrpc: "2.0",
-      error: {
-        code,
-        message,
-      },
-    },
+    response:
+      cause === undefined ? response : attachResponseCause(response, cause),
   });
 };
 

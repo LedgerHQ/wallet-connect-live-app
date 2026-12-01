@@ -16,17 +16,12 @@ import { networks, payments, Psbt } from "bitcoinjs-lib";
 import { vi } from "vitest";
 import { isDerivedAppPsbtSupportEnabled } from "@/utils/helper.util";
 import { getBip122Network } from "@/utils/psbt";
-import { reportSessionError } from "./analytics/sessionErrorReporter";
 import { handleBIP122Request } from "./BIP122";
 import * as utils from "./utils";
 
 vi.mock("@/utils/helper.util", async (importOriginal) => ({
   ...(await importOriginal()),
   isDerivedAppPsbtSupportEnabled: vi.fn(() => true),
-}));
-
-vi.mock("./analytics/sessionErrorReporter", () => ({
-  reportSessionError: vi.fn(),
 }));
 
 vi.mock("./utils", async (importOriginal) => ({
@@ -319,8 +314,9 @@ describe("handleBIP122Request — BIP122_SIGN_PSBT", () => {
       topic,
       requestId,
       utils.Errors.txDeclined,
+      undefined,
+      expect.any(Error),
     );
-    expect(reportSessionError).toHaveBeenCalledWith(walletkit, cancel);
   });
 
   it("re-throws non-cancellation errors from the signing call", async () => {
@@ -776,13 +772,13 @@ describe("handleBIP122Request — user cancellation", () => {
         { accounts: [makeAccount()], client, walletkit },
       );
 
-      expect(reportSessionError).toHaveBeenCalledTimes(1);
-      expect(reportSessionError).toHaveBeenCalledWith(walletkit, cancel);
       expect(utils.rejectRequest).toHaveBeenCalledWith(
         walletkit,
         topic,
         requestId,
         expectedError,
+        undefined,
+        expect.any(Error),
       );
     },
   );

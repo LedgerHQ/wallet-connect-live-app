@@ -769,6 +769,8 @@ describe("useWalletConnect", () => {
         "topic-1",
         10,
         Errors.txDeclined,
+        undefined,
+        expect.any(ZodError),
       );
       expect(window.open).toHaveBeenCalledWith(
         "https://react-app.walletconnect.com/",
@@ -1358,6 +1360,30 @@ describe("useWalletConnect", () => {
           requestProperties,
         );
       });
+    });
+
+    it("tracks a disconnection once when the session is deleted during signing", async () => {
+      mockedHandleEIP155Request.mockReturnValue(new Promise(() => undefined));
+      mountHook();
+
+      emitSignRequest();
+      walletKitListeners.get("session_delete")?.({ id: 1, topic: "topic-1" });
+      walletKitListeners.get("session_request_expire")?.({ id: 30 });
+
+      await waitFor(() => {
+        expect(sentAnalyticsEvents()).toEqual([
+          "sign_request_received",
+          "sign_request_failed",
+        ]);
+      });
+      expect(analyticsTrackMock).toHaveBeenLastCalledWith(
+        "sign_request_failed",
+        {
+          ...requestProperties,
+          response_message: "user_disconnected",
+          response_code: 6000,
+        },
+      );
     });
 
     it("tracks the expiry of a pending request after a rerender", async () => {

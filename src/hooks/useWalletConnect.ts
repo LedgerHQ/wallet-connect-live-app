@@ -47,7 +47,6 @@ import {
   withSignatureRequestGroup,
 } from "../utils/signatureRequestGroup";
 import { resumeSessionRequestQueue } from "../utils/sessionRequestQueue";
-import { reportSessionError } from "./requestHandlers/analytics/sessionErrorReporter";
 import { handleBIP122Request } from "./requestHandlers/BIP122";
 import { handleCosmosRequest } from "./requestHandlers/Cosmos";
 import { handleEIP155Request } from "./requestHandlers/EIP155";
@@ -151,8 +150,11 @@ export default function useWalletConnect() {
   // Topics of the sessions the dApp deleted, so their pending requests stop signing.
   const deletedTopicsRef = useRef(new Set<string>());
   const trackRef = useRef(track);
-  const { startSessionRequestAnalytics, expireSessionRequestAnalytics } =
-    useSessionRequestAnalytics(walletKit, track);
+  const {
+    startSessionRequestAnalytics,
+    expireSessionRequestAnalytics,
+    disconnectSessionRequestAnalytics,
+  } = useSessionRequestAnalytics(walletKit, track);
 
   useEffect(() => {
     trackRef.current = track;
@@ -414,7 +416,6 @@ export default function useWalletConnect() {
             error instanceof ZodError
               ? t("error.zodRequestBlocked")
               : getErrorMessage(error);
-          reportSessionError(analyticsWalletKit, error);
 
           enqueueSnackbar(message, {
             errorType: "Session request error",
@@ -425,7 +426,14 @@ export default function useWalletConnect() {
             },
           });
 
-          await rejectRequest(analyticsWalletKit, topic, id, Errors.txDeclined);
+          await rejectRequest(
+            analyticsWalletKit,
+            topic,
+            id,
+            Errors.txDeclined,
+            undefined,
+            error,
+          );
         }
       })().finally(() => {
         setLoading(false);
@@ -450,6 +458,7 @@ export default function useWalletConnect() {
   const onSessionDeleted = useCallback(
     ({ topic }: SignClientTypes.EventArguments["session_delete"]) => {
       deletedTopicsRef.current.add(topic);
+      disconnectSessionRequestAnalytics(topic);
       // A sign request of the dApp may still wait for the user in Ledger Wallet. Once it is
       // cancelled, the queued request of another dApp can be handled.
       void cancelSignatureRequests(client, topic).finally(() =>
@@ -457,7 +466,7 @@ export default function useWalletConnect() {
       );
       void queryClient.invalidateQueries({ queryKey: sessionsQueryKey });
     },
-    [client, queryClient, walletKit],
+    [client, queryClient, walletKit, disconnectSessionRequestAnalytics],
   );
 
   const onSessionRequestExpire = useCallback(

@@ -1,6 +1,6 @@
 import type { IWalletKit } from "@reown/walletkit";
 import { describe, expect, it, vi } from "vitest";
-import { getDappInfo } from "../dappInfo";
+import { getDappInfo, getUrlOrigin } from "../dappInfo";
 
 const sessionGet = vi.fn<(topic: string) => unknown>();
 
@@ -53,5 +53,17 @@ describe("getDappInfo", () => {
     });
 
     expect(getDappInfo(walletKit, "topic-1")).toEqual({});
+  });
+});
+
+describe("getUrlOrigin", () => {
+  it.each([
+    ["https://app.uniswap.org/swap?token=abc#frag", "https://app.uniswap.org"],
+    ["https://app.uniswap.org:8443", "https://app.uniswap.org:8443"],
+    ["not a url", undefined],
+    ["", undefined],
+    [undefined, undefined],
+  ])("returns the origin of %s", (url, expected) => {
+    expect(getUrlOrigin(url)).toBe(expected);
   });
 });

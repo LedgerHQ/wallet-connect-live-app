@@ -9,7 +9,6 @@ import { hexToBase64 } from "@/utils/cosmos";
 import { getAccountWithAddressAndChainId } from "@/utils/generic";
 import type { Account, WalletAPIClient } from "@ledgerhq/wallet-api-client";
 import type { IWalletKit } from "@reown/walletkit";
-import { reportSessionError } from "./analytics/sessionErrorReporter";
 import { acceptRequest, Errors, isCanceledError, rejectRequest } from "./utils";
 
 const LEDGER_LIVE_CURRENCY = "babylon";
@@ -106,8 +105,14 @@ async function signAmino(
     await acceptRequest(walletKit, topic, id, result);
   } catch (error) {
     if (isCanceledError(error)) {
-      reportSessionError(walletKit, error);
-      await rejectRequest(walletKit, topic, id, Errors.txDeclined);
+      await rejectRequest(
+        walletKit,
+        topic,
+        id,
+        Errors.txDeclined,
+        undefined,
+        error,
+      );
     } else {
       throw error;
     }

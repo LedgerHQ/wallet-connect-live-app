@@ -2,13 +2,8 @@ import { RIPPLE_SIGNING_METHODS } from "@/data/methods/Ripple.methods";
 import type { Account, WalletAPIClient } from "@ledgerhq/wallet-api-client";
 import type { IWalletKit } from "@reown/walletkit";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { reportSessionError } from "./analytics/sessionErrorReporter";
 import { handleXrpRequest } from "./Ripple";
 import * as utils from "./utils";
-
-vi.mock("./analytics/sessionErrorReporter", () => ({
-  reportSessionError: vi.fn(),
-}));
 
 vi.mock("./utils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./utils")>()),
@@ -59,13 +54,13 @@ describe("handleXrpRequest", () => {
       walletKit,
     );
 
-    expect(reportSessionError).toHaveBeenCalledTimes(1);
-    expect(reportSessionError).toHaveBeenCalledWith(walletKit, cancel);
     expect(utils.rejectRequest).toHaveBeenCalledWith(
       walletKit,
       topic,
       id,
       utils.Errors.txDeclined,
+      undefined,
+      expect.any(Error),
     );
   });
 
@@ -87,7 +82,6 @@ describe("handleXrpRequest", () => {
       ),
     ).rejects.toThrow(failure);
 
-    expect(reportSessionError).not.toHaveBeenCalled();
     expect(utils.rejectRequest).not.toHaveBeenCalled();
   });
 });
