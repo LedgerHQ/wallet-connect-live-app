@@ -1,6 +1,15 @@
-import { getDappInfo, getUrlOrigin } from "@/utils/dappInfo";
+import {
+  connectionEntriesAtom,
+  getConnectionEntry,
+} from "@/store/connectionEntry.store";
+import {
+  getDappInfo,
+  getSessionPairingTopic,
+  getUrlOrigin,
+} from "@/utils/dappInfo";
 import type { IWalletKit } from "@reown/walletkit";
 import { getSdkError } from "@walletconnect/utils";
+import { useStore } from "jotai";
 import { useCallback, useEffect, useRef } from "react";
 import { sessionRequestReporters } from "./requestHandlers/analytics";
 import { toSessionError } from "./requestHandlers/analytics/common";
@@ -13,6 +22,7 @@ import type {
   SessionError,
   SessionRequest,
   SessionRequestAnalyticsReporter,
+  SessionRequestProperties,
   SessionRequestResponse,
   TrackEvent,
 } from "./requestHandlers/analytics/types";
@@ -36,6 +46,7 @@ export function useSessionRequestAnalytics(
   walletKit: IWalletKit,
   track: TrackEvent,
 ) {
+  const store = useStore();
   const trackRef = useRef(track);
   const pendingRequestsRef = useRef(new Map<number, PendingRequest>());
 
@@ -58,12 +69,18 @@ export function useSessionRequestAnalytics(
     ({ topic, id, chainId, method }: SessionRequest) => {
       const pendingRequests = pendingRequestsRef.current;
       const dapp = getDappInfo(walletKit, topic);
-      const properties = {
+      const flowId = getSessionPairingTopic(walletKit, topic);
+      const properties: SessionRequestProperties = {
         dapp: dapp.name,
         url: getUrlOrigin(dapp.url),
         network: chainId,
         method,
         request_id: id,
+        entry:
+          flowId === undefined
+            ? "unknown"
+            : getConnectionEntry(store.get(connectionEntriesAtom), flowId),
+        flow_id: flowId,
       };
       const reporters = sessionRequestReporters.filter((reporter) =>
         reporter.supportsMethod(method),
@@ -138,9 +155,9 @@ export function useSessionRequestAnalytics(
         reporter.onStart(safeSendAnalytics, properties),
       );
 
-      return { analyticsWalletKit };
+      return { analyticsWalletKit, reportDisconnected: pending.disconnect };
     },
-    [walletKit, safeSendAnalytics],
+    [walletKit, store, safeSendAnalytics],
   );
 
   const expireSessionRequestAnalytics = useCallback((id: number) => {

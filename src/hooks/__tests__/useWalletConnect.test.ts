@@ -1,6 +1,7 @@
 import { createHookWrapper, type TestStore } from "@/tests/hook-test.utils";
 import { renderHook, waitFor } from "@/tests/test.utils";
 import { SUI_MIN_VERSIONS } from "@/utils/helper.util";
+import { connectionEntriesAtom } from "@/store/connectionEntry.store";
 import { createStore } from "jotai";
 import { enqueueSnackbar } from "notistack";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -964,7 +965,49 @@ describe("useWalletConnect", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(enqueueSnackbar).not.toHaveBeenCalled();
     expect(mockedRejectRequest).not.toHaveBeenCalled();
+    expect(walletKitMock.respondSessionRequest).not.toHaveBeenCalled();
     expect(window.open).not.toHaveBeenCalled();
+    expect(analyticsTrackMock).toHaveBeenLastCalledWith(
+      "sign_request_failed",
+      expect.objectContaining({
+        request_id: 10,
+        response_message: "user_disconnected",
+        response_code: 6000,
+      }),
+    );
+  });
+
+  it("tracks the request of a deleted session as failed by the dApp disconnection", async () => {
+    store.set(walletAPIClientAtom as never, {
+      request: vi.fn().mockResolvedValue({ cancelled: 0 }),
+    });
+    mockedHandleEIP155Request.mockRejectedValue(new Error("No matching key"));
+
+    mountHook();
+
+    walletKitListeners.get("session_delete")?.({ id: 1, topic: "topic-1" });
+    walletKitListeners.get("session_request")?.({
+      topic: "topic-1",
+      id: 11,
+      params: {
+        chainId: "eip155:1",
+        request: { method: "personal_sign", params: [] },
+      },
+      verifyContext: {},
+    });
+
+    await waitFor(() => {
+      expect(analyticsTrackMock).toHaveBeenLastCalledWith(
+        "sign_request_failed",
+        expect.objectContaining({
+          request_id: 11,
+          response_message: "user_disconnected",
+          response_code: 6000,
+        }),
+      );
+    });
+    expect(enqueueSnackbar).not.toHaveBeenCalled();
+    expect(walletKitMock.respondSessionRequest).not.toHaveBeenCalled();
   });
 
   it("does not open a Ledger Wallet deeplink provided as dApp redirect", async () => {
@@ -1139,6 +1182,8 @@ describe("useWalletConnect", () => {
       network: "eip155:1",
       method: "personal_sign",
       request_id: 30,
+      entry: "unknown",
+      flow_id: undefined,
     };
     type EIP155Args = Parameters<typeof handleEIP155Request>;
 
@@ -1420,6 +1465,26 @@ describe("useWalletConnect", () => {
         ...requestProperties,
         dapp: undefined,
         url: undefined,
+      });
+      await waitFor(() => {
+        expect(mockedHandleEIP155Request).toHaveBeenCalled();
+      });
+    });
+
+    it("tracks the connection entry and flow id of the session pairing", async () => {
+      walletKitMock.engine.signClient.session.get.mockReturnValue({
+        ...sessionRecord,
+        pairingTopic: "pairing-topic",
+      } as typeof sessionRecord);
+      store.set(connectionEntriesAtom, { "pairing-topic": "scan" });
+      mountHook();
+
+      emitSignRequest();
+
+      expect(analyticsTrackMock).toHaveBeenCalledWith("sign_request_received", {
+        ...requestProperties,
+        entry: "scan",
+        flow_id: "pairing-topic",
       });
       await waitFor(() => {
         expect(mockedHandleEIP155Request).toHaveBeenCalled();

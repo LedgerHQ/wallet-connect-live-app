@@ -2,8 +2,11 @@ import {
   createNotImplementedByWallet,
   ServerError,
 } from "@ledgerhq/wallet-api-client";
+import { connectionEntriesAtom } from "@/store/connectionEntry.store";
+import { createHookWrapper, type TestStore } from "@/tests/hook-test.utils";
 import type { IWalletKit } from "@reown/walletkit";
 import { renderHook } from "@testing-library/react";
+import { createStore } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
 import { SignRequestEvent } from "../requestHandlers/analytics/signRequestReporter";
@@ -26,6 +29,8 @@ const requestProperties = {
   network: "eip155:1",
   method: "eth_signTransaction",
   request_id: 42,
+  entry: "unknown",
+  flow_id: "pairing-1",
 };
 
 describe("useSessionRequestAnalytics", () => {
@@ -37,20 +42,23 @@ describe("useSessionRequestAnalytics", () => {
     updateSession: vi.fn(),
     engine: { signClient: { session: { get: sessionGet } } },
   } as unknown as IWalletKit;
+  let store: TestStore;
 
   beforeEach(() => {
     vi.clearAllMocks();
     track.mockReset();
     respondSessionRequest.mockResolvedValue("responded");
     sessionGet.mockReturnValue({
+      pairingTopic: "pairing-1",
       peer: { metadata: { name: "Uniswap", url: "https://app.uniswap.org" } },
     });
+    store = createStore();
   });
 
   function mount(trackEvent: TrackEvent = track) {
     return renderHook(
       ({ trackEvent }) => useSessionRequestAnalytics(walletKit, trackEvent),
-      { initialProps: { trackEvent } },
+      { initialProps: { trackEvent }, wrapper: createHookWrapper(store) },
     );
   }
 
@@ -66,6 +74,68 @@ describe("useSessionRequestAnalytics", () => {
       SignRequestEvent.received,
       requestProperties,
     );
+  });
+
+  it("tracks the connection entry recorded for the session pairing", () => {
+    store.set(connectionEntriesAtom, { "pairing-1": "paste" });
+
+    mount().result.current.startSessionRequestAnalytics(signRequest);
+
+    expect(track).toHaveBeenCalledWith(SignRequestEvent.received, {
+      ...requestProperties,
+      entry: "paste",
+    });
+  });
+
+  it("tracks an unknown entry without flow id when the session is not found", () => {
+    store.set(connectionEntriesAtom, { "pairing-1": "paste" });
+    sessionGet.mockImplementation(() => {
+      throw new Error("No matching key. session: topic-1");
+    });
+
+    mount().result.current.startSessionRequestAnalytics(signRequest);
+
+    expect(track).toHaveBeenCalledWith(SignRequestEvent.received, {
+      ...requestProperties,
+      dapp: undefined,
+      url: undefined,
+      entry: "unknown",
+      flow_id: undefined,
+    });
+  });
+
+  it("tracks a dApp disconnection reported without a response", () => {
+    const { result } = mount();
+    const { reportDisconnected } =
+      result.current.startSessionRequestAnalytics(signRequest);
+
+    reportDisconnected();
+    reportDisconnected();
+    result.current.expireSessionRequestAnalytics(42);
+
+    expect(respondSessionRequest).not.toHaveBeenCalled();
+    expect(sentAnalyticsEvents()).toEqual([
+      SignRequestEvent.received,
+      SignRequestEvent.failed,
+    ]);
+    expect(track).toHaveBeenLastCalledWith(SignRequestEvent.failed, {
+      ...requestProperties,
+      response_message: "user_disconnected",
+      response_code: 6000,
+    });
+  });
+
+  it("does not track a dApp disconnection reported after the request settled", async () => {
+    const { analyticsWalletKit, reportDisconnected } =
+      mount().result.current.startSessionRequestAnalytics(signRequest);
+
+    await acceptRequest(analyticsWalletKit, "topic-1", 42, "0x");
+    reportDisconnected();
+
+    expect(sentAnalyticsEvents()).toEqual([
+      SignRequestEvent.received,
+      SignRequestEvent.succeeded,
+    ]);
   });
 
   it("tracks a success and forwards the response to WalletKit", async () => {
@@ -313,6 +383,7 @@ describe("useSessionRequestAnalytics", () => {
     ["not a url", undefined],
   ])("tracks only the origin of the dApp url %s", (url, expected) => {
     sessionGet.mockReturnValue({
+      pairingTopic: "pairing-1",
       peer: { metadata: { name: "Uniswap", url } },
     });
 

@@ -248,12 +248,13 @@ export default function useWalletConnect() {
         isSessionDeleted,
       );
       let isCancelled = false;
-      const { analyticsWalletKit } = startSessionRequestAnalytics({
-        topic,
-        id,
-        chainId,
-        method: request.method,
-      });
+      const { analyticsWalletKit, reportDisconnected } =
+        startSessionRequestAnalytics({
+          topic,
+          id,
+          chainId,
+          method: request.method,
+        });
 
       void (async () => {
         try {
@@ -398,6 +399,7 @@ export default function useWalletConnect() {
           // The dApp disconnected: there is nobody left to answer or to redirect to. A
           // signature completed just before (or despite) the cancellation fails on its reply.
           if (isSignatureRequestCancelledError(error) || isSessionDeleted()) {
+            reportDisconnected();
             isCancelled = true;
             return;
           }
