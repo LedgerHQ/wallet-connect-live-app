@@ -73,7 +73,7 @@ export function Connect({ mode }: Props) {
       setInputValue("");
 
       setConnecting(true);
-      void onConnect(uri).finally(() => {
+      void onConnect(uri, "paste").finally(() => {
         setConnecting(false);
       });
       analytics.track("button_clicked", {
@@ -112,7 +112,7 @@ export function Connect({ mode }: Props) {
         switch (url.protocol) {
           // handle usual wallet connect URIs
           case "wc:": {
-            void onConnect(url);
+            void onConnect(url, "scan");
             break;
           }
 
