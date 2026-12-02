@@ -161,7 +161,7 @@ describe("SessionProposal analytics", () => {
   });
 
   it("sends the approved networks when connecting", async () => {
-    const { user } = render(<SessionProposal proposal={proposal} />);
+    const { user } = renderProposal();
 
     await user.click(
       screen.getByRole("button", { name: /sessionProposal.connect/i }),
@@ -173,15 +173,37 @@ describe("SessionProposal analytics", () => {
       dapp,
       url,
       network: ["eip155:1", "eip155:137"],
+      entry: "unknown",
+      flow_id: flowId,
     });
     expect(mocks.approveSession).toHaveBeenCalled();
   });
+
+  it.each<ConnectionEntry>(["scan", "paste", "deeplink"])(
+    "tracks the connect click with the entry recorded as %s",
+    async (entry) => {
+      const { user } = renderProposal({ [flowId]: entry });
+
+      await user.click(
+        screen.getByRole("button", { name: /sessionProposal.connect/i }),
+      );
+
+      expect(mocks.track).toHaveBeenCalledWith(
+        "button_clicked",
+        expect.objectContaining({
+          button: "WC-Connect",
+          entry,
+          flow_id: flowId,
+        }),
+      );
+    },
+  );
 
   it("still approves with an empty network when approved chains cannot be computed", async () => {
     mocks.getApprovedChains.mockImplementation(() => {
       throw new Error("approved chains failure");
     });
-    const { user } = render(<SessionProposal proposal={proposal} />);
+    const { user } = renderProposal();
 
     await user.click(
       screen.getByRole("button", { name: /sessionProposal.connect/i }),
@@ -193,6 +215,8 @@ describe("SessionProposal analytics", () => {
       dapp,
       url,
       network: [],
+      entry: "unknown",
+      flow_id: flowId,
     });
     expect(mocks.approveSession).toHaveBeenCalled();
   });
