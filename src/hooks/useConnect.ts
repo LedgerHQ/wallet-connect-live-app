@@ -8,7 +8,7 @@ import { UseNavigateResult } from "@tanstack/react-router";
 import { parseUri } from "@walletconnect/utils";
 import { useAtomValue, useSetAtom } from "jotai";
 import { enqueueSnackbar } from "notistack";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 
 export function useConnect(
   navigate: UseNavigateResult<"/"> | UseNavigateResult<"/connect">,
@@ -16,10 +16,17 @@ export function useConnect(
   const core = useAtomValue(coreAtom);
   const recordConnectionEntry = useSetAtom(recordConnectionEntryAtom);
 
+  const inFlightTopics = useRef(new Set<string>());
+
   const pairWithEntry = useCallback(
     async (uri: string, entry: ConnectionEntry) => {
+      const { topic } = parseUri(uri);
+      if (inFlightTopics.current.has(topic)) {
+        return;
+      }
+      inFlightTopics.current.add(topic);
       const restoreEntry = recordConnectionEntry({
-        pairingTopic: parseUri(uri).topic,
+        pairingTopic: topic,
         entry,
       });
       try {
@@ -27,6 +34,8 @@ export function useConnect(
       } catch (error) {
         restoreEntry();
         throw error;
+      } finally {
+        inFlightTopics.current.delete(topic);
       }
     },
     [core, recordConnectionEntry],

@@ -3,6 +3,12 @@ import { render, screen } from "@/tests/test.utils";
 import sessionProposal from "@/data/mocks/sessionProposal.example.json";
 import { ProposalTypes } from "@walletconnect/types";
 import SessionProposal from "@/components/screens/SessionProposal";
+import {
+  ConnectionEntry,
+  connectionEntriesAtom,
+  TrackedConnectionEntry,
+} from "@/store/connectionEntry.store";
+import { createStore, Provider } from "jotai";
 
 const SOLANA_MAINNET = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
 
@@ -95,23 +101,63 @@ const requestedChains = [
 
 const dapp = sessionProposal.proposer.metadata.name;
 const url = sessionProposal.proposer.metadata.url;
+const flowId = proposal.pairingTopic;
+
+const renderProposal = (entries: Record<string, ConnectionEntry> = {}) => {
+  const store = createStore();
+  store.set(connectionEntriesAtom, entries);
+  return render(
+    <Provider store={store}>
+      <SessionProposal proposal={proposal} />
+    </Provider>,
+  );
+};
 
 describe("SessionProposal analytics", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
     mocks.approveSession.mockResolvedValue(undefined);
     mocks.rejectSession.mockResolvedValue(undefined);
     mocks.getApprovedChains.mockReturnValue(["eip155:1", "eip155:137"]);
   });
 
   it("sends the requested networks with the page view", () => {
-    render(<SessionProposal proposal={proposal} />);
+    renderProposal();
 
     expect(mocks.page).toHaveBeenCalledWith("Wallet Connect Session Request", {
       dapp,
       url,
       network: requestedChains,
+      entry: "unknown",
+      flow_id: flowId,
     });
+  });
+
+  it.each<[ConnectionEntry | undefined, TrackedConnectionEntry]>([
+    ["scan", "scan"],
+    ["paste", "paste"],
+    ["deeplink", "deeplink"],
+    [undefined, "unknown"],
+  ])(
+    "tracks the page view with the entry recorded as %s",
+    (recorded, entry) => {
+      renderProposal(recorded ? { [flowId]: recorded } : {});
+
+      expect(mocks.page).toHaveBeenCalledWith(
+        "Wallet Connect Session Request",
+        expect.objectContaining({ entry, flow_id: flowId }),
+      );
+    },
+  );
+
+  it("uses the entry of its own pairing topic for the page view", () => {
+    renderProposal({ "another-topic": "scan" });
+
+    expect(mocks.page).toHaveBeenCalledWith(
+      "Wallet Connect Session Request",
+      expect.objectContaining({ entry: "unknown", flow_id: flowId }),
+    );
   });
 
   it("sends the approved networks when connecting", async () => {

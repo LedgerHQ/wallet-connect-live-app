@@ -3,6 +3,8 @@ import { atomWithStorage } from "jotai/utils";
 
 export type ConnectionEntry = "scan" | "paste" | "deeplink";
 
+export type TrackedConnectionEntry = ConnectionEntry | "unknown";
+
 export type ConnectionEntries = Record<string, ConnectionEntry>;
 
 export const connectionEntriesAtom = atomWithStorage<ConnectionEntries>(
@@ -11,6 +13,11 @@ export const connectionEntriesAtom = atomWithStorage<ConnectionEntries>(
   undefined,
   { getOnInit: true },
 );
+
+export const getConnectionEntry = (
+  entries: ConnectionEntries,
+  pairingTopic: string,
+): TrackedConnectionEntry => entries[pairingTopic] ?? "unknown";
 
 const persist = (
   set: Setter,
