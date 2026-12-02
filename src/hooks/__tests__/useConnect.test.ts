@@ -175,6 +175,129 @@ describe("useConnect", () => {
     consoleError.mockRestore();
   });
 
+  describe("overlapping attempts on the same topic", () => {
+    const deferred = () => {
+      let resolve!: (value?: unknown) => void;
+      let reject!: (reason?: unknown) => void;
+      const promise = new Promise((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    };
+
+    it("pairs once and ignores the repeated reads while the pairing is pending", async () => {
+      const pending = deferred();
+      mockPair.mockReturnValueOnce(pending.promise);
+      const { onConnect } = renderUseConnect();
+
+      let first!: Promise<void>;
+      let second!: Promise<void>;
+      let third!: Promise<void>;
+      await act(async () => {
+        first = onConnect(new URL(wcUri), "scan");
+        second = onConnect(new URL(wcUri), "scan");
+        third = onConnect(new URL(wcUri), "scan");
+        await Promise.all([second, third]);
+      });
+
+      expect(mockPair).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        pending.resolve();
+        await first;
+      });
+
+      expect(store.get(connectionEntriesAtom)).toEqual({ [topic]: "scan" });
+    });
+
+    it("forgets the entry once when the pending pairing fails", async () => {
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      const pending = deferred();
+      mockPair.mockReturnValueOnce(pending.promise);
+      const { onConnect } = renderUseConnect();
+
+      let first!: Promise<void>;
+      let second!: Promise<void>;
+      await act(async () => {
+        first = onConnect(new URL(wcUri), "scan");
+        second = onConnect(new URL(wcUri), "scan");
+        await second;
+      });
+
+      expect(store.get(connectionEntriesAtom)).toEqual({ [topic]: "scan" });
+
+      await act(async () => {
+        pending.reject(new Error("pairing failed"));
+        await first;
+      });
+
+      expect(store.get(connectionEntriesAtom)).toEqual({});
+      expect(enqueueSnackbar).toHaveBeenCalledTimes(1);
+      consoleError.mockRestore();
+    });
+
+    it("keeps the committed entry when a later sequential pairing fails", async () => {
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      mockPair.mockResolvedValueOnce(undefined);
+      mockPair.mockRejectedValueOnce(new Error("Pairing already exists"));
+      const { onConnect } = renderUseConnect();
+
+      await act(() => onConnect(new URL(wcUri), "scan"));
+      await act(() => onConnect(new URL(wcUri), "scan"));
+
+      expect(mockPair).toHaveBeenCalledTimes(2);
+      expect(store.get(connectionEntriesAtom)).toEqual({ [topic]: "scan" });
+      consoleError.mockRestore();
+    });
+
+    it("releases the topic after a failure so it can be paired again", async () => {
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      mockPair.mockRejectedValueOnce(new Error("pairing failed"));
+      mockPair.mockResolvedValueOnce(undefined);
+      const { onConnect } = renderUseConnect();
+
+      await act(() => onConnect(new URL(wcUri), "scan"));
+      await act(() => onConnect(new URL(wcUri), "scan"));
+
+      expect(mockPair).toHaveBeenCalledTimes(2);
+      expect(store.get(connectionEntriesAtom)).toEqual({ [topic]: "scan" });
+      consoleError.mockRestore();
+    });
+
+    it("does not block pairings of other topics", async () => {
+      const otherTopic =
+        "1f6e504bfad60b485450578e05678ed3e8e8c4751d3c6160be17160d63ec90f9";
+      const otherUri = wcUri.replace(topic, otherTopic);
+      const pending = deferred();
+      mockPair.mockReturnValueOnce(pending.promise);
+      const { onConnect } = renderUseConnect();
+
+      let first!: Promise<void>;
+      await act(async () => {
+        first = onConnect(new URL(wcUri), "scan");
+        await onConnect(new URL(otherUri), "paste");
+      });
+
+      expect(mockPair).toHaveBeenCalledTimes(2);
+      expect(store.get(connectionEntriesAtom)).toEqual({
+        [topic]: "scan",
+        [otherTopic]: "paste",
+      });
+
+      await act(async () => {
+        pending.resolve();
+        await first;
+      });
+    });
+  });
+
   it("pairs even when the entry cannot be persisted", async () => {
     const consoleError = vi
       .spyOn(console, "error")
