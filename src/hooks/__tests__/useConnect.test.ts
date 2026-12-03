@@ -5,7 +5,7 @@ import type { UseNavigateResult } from "@tanstack/react-router";
 import { createStore } from "jotai";
 import { enqueueSnackbar } from "notistack";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useConnect } from "../useConnect";
+import { useConnect, type ConnectResult } from "../useConnect";
 
 const { mockPair } = vi.hoisted(() => ({
   mockPair: vi.fn(),
@@ -31,6 +31,16 @@ type Navigate = UseNavigateResult<"/">;
 type SearchUpdater = (search: Record<string, unknown>) => unknown;
 
 describe("useConnect", () => {
+  const deferred = () => {
+    let resolve!: (value?: unknown) => void;
+    let reject!: (reason?: unknown) => void;
+    const promise = new Promise((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  };
+
   let store: TestStore;
   let navigate: ReturnType<typeof vi.fn>;
 
@@ -176,24 +186,14 @@ describe("useConnect", () => {
   });
 
   describe("overlapping attempts on the same topic", () => {
-    const deferred = () => {
-      let resolve!: (value?: unknown) => void;
-      let reject!: (reason?: unknown) => void;
-      const promise = new Promise((res, rej) => {
-        resolve = res;
-        reject = rej;
-      });
-      return { promise, resolve, reject };
-    };
-
     it("pairs once and ignores the repeated reads while the pairing is pending", async () => {
       const pending = deferred();
       mockPair.mockReturnValueOnce(pending.promise);
       const { onConnect } = renderUseConnect();
 
-      let first!: Promise<void>;
-      let second!: Promise<void>;
-      let third!: Promise<void>;
+      let first!: Promise<ConnectResult>;
+      let second!: Promise<ConnectResult>;
+      let third!: Promise<ConnectResult>;
       await act(async () => {
         first = onConnect(new URL(wcUri), "scan");
         second = onConnect(new URL(wcUri), "scan");
@@ -219,8 +219,8 @@ describe("useConnect", () => {
       mockPair.mockReturnValueOnce(pending.promise);
       const { onConnect } = renderUseConnect();
 
-      let first!: Promise<void>;
-      let second!: Promise<void>;
+      let first!: Promise<ConnectResult>;
+      let second!: Promise<ConnectResult>;
       await act(async () => {
         first = onConnect(new URL(wcUri), "scan");
         second = onConnect(new URL(wcUri), "scan");
@@ -279,7 +279,7 @@ describe("useConnect", () => {
       mockPair.mockReturnValueOnce(pending.promise);
       const { onConnect } = renderUseConnect();
 
-      let first!: Promise<void>;
+      let first!: Promise<ConnectResult>;
       await act(async () => {
         first = onConnect(new URL(wcUri), "scan");
         await onConnect(new URL(otherUri), "paste");
@@ -319,5 +319,74 @@ describe("useConnect", () => {
     );
     setItem.mockRestore();
     consoleError.mockRestore();
+  });
+
+  describe("connection result", () => {
+    const connect = async (uri: string) => {
+      const { onConnect } = renderUseConnect();
+      let result: ConnectResult | undefined;
+      await act(async () => {
+        result = await onConnect(new URL(uri), "scan");
+      });
+      return result;
+    };
+
+    it("resolves paired when the pairing is started", async () => {
+      expect(await connect(wcUri)).toEqual({ status: "paired" });
+    });
+
+    it("resolves unsupported-version for a protocol version that is not supported", async () => {
+      expect(await connect(unsupportedUri)).toEqual({
+        status: "unsupported-version",
+      });
+    });
+
+    it("resolves failed with the error when the pairing fails", async () => {
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      const error = new Error("pairing failed");
+      mockPair.mockRejectedValueOnce(error);
+
+      expect(await connect(wcUri)).toEqual({ status: "failed", error });
+      consoleError.mockRestore();
+    });
+
+    it("resolves ignored for an unknown protocol", async () => {
+      expect(await connect("https://example.com")).toEqual({
+        status: "ignored",
+        reason: "unsupported-protocol",
+      });
+    });
+
+    it("resolves ignored for an invalid wrapped url", async () => {
+      expect(await connect("ledgerlive:////wc?uri=bad")).toEqual({
+        status: "ignored",
+        reason: "invalid-uri",
+      });
+    });
+
+    it("resolves ignored while the same topic is pending", async () => {
+      const pending = deferred();
+      mockPair.mockReturnValueOnce(pending.promise);
+      const { onConnect } = renderUseConnect();
+
+      let first!: Promise<ConnectResult>;
+      let second: ConnectResult | undefined;
+      await act(async () => {
+        first = onConnect(new URL(wcUri), "scan");
+        second = await onConnect(new URL(wcUri), "scan");
+      });
+
+      expect(second).toEqual({
+        status: "ignored",
+        reason: "pairing-in-progress",
+      });
+
+      await act(async () => {
+        pending.resolve();
+        await first;
+      });
+    });
   });
 });
