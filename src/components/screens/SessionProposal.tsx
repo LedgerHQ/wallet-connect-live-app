@@ -124,6 +124,7 @@ export default function SessionProposal({
       dapp: dApp,
       url: dAppUrl,
       network: getTrackedApprovedChains(),
+      ...flowProperties,
     });
     setApproving(true);
     if (isOneClickAuth) {
@@ -141,6 +142,7 @@ export default function SessionProposal({
     approveSessionAuthenticate,
     dApp,
     dAppUrl,
+    flowProperties,
     getTrackedApprovedChains,
     isOneClickAuth,
     verificationStatus,
