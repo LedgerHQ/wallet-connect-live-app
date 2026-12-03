@@ -1,6 +1,7 @@
 import { createHookWrapper, type TestStore } from "@/tests/hook-test.utils";
 import { renderHook, waitFor } from "@/tests/test.utils";
 import { SUI_MIN_VERSIONS } from "@/utils/helper.util";
+import { connectionEntriesAtom } from "@/store/connectionEntry.store";
 import { createStore } from "jotai";
 import { enqueueSnackbar } from "notistack";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -1139,6 +1140,8 @@ describe("useWalletConnect", () => {
       network: "eip155:1",
       method: "personal_sign",
       request_id: 30,
+      entry: "unknown",
+      flow_id: undefined,
     };
     type EIP155Args = Parameters<typeof handleEIP155Request>;
 
@@ -1420,6 +1423,26 @@ describe("useWalletConnect", () => {
         ...requestProperties,
         dapp: undefined,
         url: undefined,
+      });
+      await waitFor(() => {
+        expect(mockedHandleEIP155Request).toHaveBeenCalled();
+      });
+    });
+
+    it("tracks the connection entry and flow id of the session pairing", async () => {
+      walletKitMock.engine.signClient.session.get.mockReturnValue({
+        ...sessionRecord,
+        pairingTopic: "pairing-topic",
+      } as typeof sessionRecord);
+      store.set(connectionEntriesAtom, { "pairing-topic": "scan" });
+      mountHook();
+
+      emitSignRequest();
+
+      expect(analyticsTrackMock).toHaveBeenCalledWith("sign_request_received", {
+        ...requestProperties,
+        entry: "scan",
+        flow_id: "pairing-topic",
       });
       await waitFor(() => {
         expect(mockedHandleEIP155Request).toHaveBeenCalled();
