@@ -222,7 +222,7 @@ describe("SessionProposal analytics", () => {
   });
 
   it("sends the requested networks when rejecting", async () => {
-    const { user } = render(<SessionProposal proposal={proposal} />);
+    const { user } = renderProposal();
 
     await user.click(
       screen.getByRole("button", { name: /sessionProposal.reject/i }),
@@ -234,7 +234,29 @@ describe("SessionProposal analytics", () => {
       dapp,
       url,
       network: requestedChains,
+      entry: "unknown",
+      flow_id: flowId,
     });
     expect(mocks.rejectSession).toHaveBeenCalled();
   });
+
+  it.each<ConnectionEntry>(["scan", "paste", "deeplink"])(
+    "tracks the reject click with the entry recorded as %s",
+    async (entry) => {
+      const { user } = renderProposal({ [flowId]: entry });
+
+      await user.click(
+        screen.getByRole("button", { name: /sessionProposal.reject/i }),
+      );
+
+      expect(mocks.track).toHaveBeenCalledWith(
+        "button_clicked",
+        expect.objectContaining({
+          button: "WC-Reject",
+          entry,
+          flow_id: flowId,
+        }),
+      );
+    },
+  );
 });
