@@ -155,6 +155,7 @@ export default function SessionProposal({
       dapp: dApp,
       url: dAppUrl,
       network: requestedChains,
+      ...flowProperties,
     });
     setRejecting(true);
     if (isOneClickAuth) {
@@ -170,6 +171,7 @@ export default function SessionProposal({
     analytics,
     dApp,
     dAppUrl,
+    flowProperties,
     isOneClickAuth,
     rejectSession,
     rejectSessionAuthenticate,
