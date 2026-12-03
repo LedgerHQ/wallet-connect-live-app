@@ -13,6 +13,8 @@ const properties = {
   network: "eip155:1",
   method: "eth_signTransaction",
   request_id: 42,
+  entry: "scan" as const,
+  flow_id: "pairing-1",
 };
 
 describe("isSigningMethod", () => {
