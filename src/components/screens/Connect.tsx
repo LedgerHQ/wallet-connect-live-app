@@ -65,6 +65,7 @@ export function Connect({ mode }: Props) {
   const analytics = useAnalytics();
   const [connecting, setConnecting] = useState(false);
   const lastScannedUriRef = useRef<string | undefined>(undefined);
+  const lastTrackedUriRef = useRef<string | undefined>(undefined);
 
   const { onConnect } = useConnect(navigate);
 
@@ -116,10 +117,13 @@ export function Connect({ mode }: Props) {
             const scannedUri = url.toString();
             if (scannedUri === lastScannedUriRef.current) break;
             lastScannedUriRef.current = scannedUri;
-            analytics.track("button_clicked", {
-              button: "WC-Scan QR Code Success",
-              page: "Connect",
-            });
+            if (scannedUri !== lastTrackedUriRef.current) {
+              lastTrackedUriRef.current = scannedUri;
+              analytics.track("button_clicked", {
+                button: "WC-Scan QR Code Success",
+                page: "Connect",
+              });
+            }
             void onConnect(url, "scan").then((result) => {
               const retryable =
                 result.status === "failed" ||

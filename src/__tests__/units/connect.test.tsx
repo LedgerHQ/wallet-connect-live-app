@@ -136,6 +136,12 @@ describe("Connect Screen", () => {
   });
 
   describe("QR code scan", () => {
+    const scanSuccessCalls = () =>
+      mockTrack.mock.calls.filter(
+        ([, properties]) =>
+          JSON.stringify(properties) === JSON.stringify(scanSuccessEvent),
+      );
+
     const scan = async (data: string) => {
       await renderWithRouter(() => <Connect mode="scan" />, "/connect");
       const user = userEvent.setup();
@@ -174,12 +180,7 @@ describe("Connect Screen", () => {
       });
 
       expect(mockOnConnect).toHaveBeenCalledTimes(1);
-      expect(
-        mockTrack.mock.calls.filter(
-          ([, properties]) =>
-            JSON.stringify(properties) === JSON.stringify(scanSuccessEvent),
-        ),
-      ).toHaveLength(1);
+      expect(scanSuccessCalls()).toHaveLength(1);
     });
 
     it("retries the same QR code after a failed pairing", async () => {
@@ -200,6 +201,40 @@ describe("Connect Screen", () => {
 
       expect(mockOnConnect).toHaveBeenCalledTimes(2);
       expect(mockOnConnect).toHaveBeenNthCalledWith(2, new URL(wcUri), "scan");
+      expect(scanSuccessCalls()).toHaveLength(1);
+    });
+
+    it("tracks the scan success once when the same QR code keeps failing", async () => {
+      mockOnConnect.mockResolvedValue({
+        status: "failed",
+        error: new Error("pairing failed"),
+      });
+      await renderWithRouter(() => <Connect mode="scan" />, "/connect");
+      await screen.findByTestId("qr-scanner");
+
+      for (let frame = 0; frame < 3; frame++) {
+        act(() => {
+          scanner.onQRScan?.(wcUri);
+        });
+        await act(() => Promise.resolve());
+      }
+
+      expect(mockOnConnect).toHaveBeenCalledTimes(3);
+      expect(scanSuccessCalls()).toHaveLength(1);
+    });
+
+    it("tracks the scan success again when a QR code is scanned again after another one", async () => {
+      const otherWcUri = wcUri.replace("7f6e504b", "0a1b2c3d");
+      await renderWithRouter(() => <Connect mode="scan" />, "/connect");
+      await screen.findByTestId("qr-scanner");
+
+      act(() => {
+        scanner.onQRScan?.(wcUri);
+        scanner.onQRScan?.(otherWcUri);
+        scanner.onQRScan?.(wcUri);
+      });
+
+      expect(scanSuccessCalls()).toHaveLength(3);
     });
 
     it("keeps handling a QR code only once after it succeeded", async () => {
