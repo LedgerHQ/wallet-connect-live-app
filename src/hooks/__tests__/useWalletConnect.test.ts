@@ -965,7 +965,49 @@ describe("useWalletConnect", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(enqueueSnackbar).not.toHaveBeenCalled();
     expect(mockedRejectRequest).not.toHaveBeenCalled();
+    expect(walletKitMock.respondSessionRequest).not.toHaveBeenCalled();
     expect(window.open).not.toHaveBeenCalled();
+    expect(analyticsTrackMock).toHaveBeenLastCalledWith(
+      "sign_request_failed",
+      expect.objectContaining({
+        request_id: 10,
+        response_message: "user_disconnected",
+        response_code: 6000,
+      }),
+    );
+  });
+
+  it("tracks the request of a deleted session as failed by the dApp disconnection", async () => {
+    store.set(walletAPIClientAtom as never, {
+      request: vi.fn().mockResolvedValue({ cancelled: 0 }),
+    });
+    mockedHandleEIP155Request.mockRejectedValue(new Error("No matching key"));
+
+    mountHook();
+
+    walletKitListeners.get("session_delete")?.({ id: 1, topic: "topic-1" });
+    walletKitListeners.get("session_request")?.({
+      topic: "topic-1",
+      id: 11,
+      params: {
+        chainId: "eip155:1",
+        request: { method: "personal_sign", params: [] },
+      },
+      verifyContext: {},
+    });
+
+    await waitFor(() => {
+      expect(analyticsTrackMock).toHaveBeenLastCalledWith(
+        "sign_request_failed",
+        expect.objectContaining({
+          request_id: 11,
+          response_message: "user_disconnected",
+          response_code: 6000,
+        }),
+      );
+    });
+    expect(enqueueSnackbar).not.toHaveBeenCalled();
+    expect(walletKitMock.respondSessionRequest).not.toHaveBeenCalled();
   });
 
   it("does not open a Ledger Wallet deeplink provided as dApp redirect", async () => {
