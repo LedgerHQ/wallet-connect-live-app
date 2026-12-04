@@ -104,6 +104,40 @@ describe("useSessionRequestAnalytics", () => {
     });
   });
 
+  it("tracks a dApp disconnection reported without a response", () => {
+    const { result } = mount();
+    const { reportDisconnected } =
+      result.current.startSessionRequestAnalytics(signRequest);
+
+    reportDisconnected();
+    reportDisconnected();
+    result.current.expireSessionRequestAnalytics(42);
+
+    expect(respondSessionRequest).not.toHaveBeenCalled();
+    expect(sentAnalyticsEvents()).toEqual([
+      SignRequestEvent.received,
+      SignRequestEvent.failed,
+    ]);
+    expect(track).toHaveBeenLastCalledWith(SignRequestEvent.failed, {
+      ...requestProperties,
+      response_message: "user_disconnected",
+      response_code: 6000,
+    });
+  });
+
+  it("does not track a dApp disconnection reported after the request settled", async () => {
+    const { analyticsWalletKit, reportDisconnected } =
+      mount().result.current.startSessionRequestAnalytics(signRequest);
+
+    await acceptRequest(analyticsWalletKit, "topic-1", 42, "0x");
+    reportDisconnected();
+
+    expect(sentAnalyticsEvents()).toEqual([
+      SignRequestEvent.received,
+      SignRequestEvent.succeeded,
+    ]);
+  });
+
   it("tracks a success and forwards the response to WalletKit", async () => {
     const { analyticsWalletKit } =
       mount().result.current.startSessionRequestAnalytics(signRequest);

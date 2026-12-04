@@ -155,7 +155,7 @@ export function useSessionRequestAnalytics(
         reporter.onStart(safeSendAnalytics, properties),
       );
 
-      return { analyticsWalletKit };
+      return { analyticsWalletKit, reportDisconnected: pending.disconnect };
     },
     [walletKit, store, safeSendAnalytics],
   );
