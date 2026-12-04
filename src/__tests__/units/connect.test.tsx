@@ -19,11 +19,18 @@ vi.mock("@/hooks/useConnect", () => ({
 }));
 
 vi.mock("@/components/QRScanner", () => ({
-  QRScanner: ({ onQRScan }: { onQRScan: (data: string) => void }) => {
+  QRScanner: ({
+    onQRScan,
+    loading,
+  }: {
+    onQRScan: (data: string) => void;
+    loading?: boolean;
+  }) => {
     scanner.onQRScan = onQRScan;
     return (
       <input
         data-testid="qr-scanner"
+        data-loading={String(loading)}
         onChange={(e) => onQRScan(e.target.value)}
       />
     );
@@ -37,6 +44,8 @@ const scanSuccessEvent = {
   button: "WC-Scan QR Code Success",
   page: "Connect",
 };
+
+const otherWcUri = wcUri.replace("7f6e504b", "0a1b2c3d");
 
 describe("Connect Screen", () => {
   beforeEach(() => {
@@ -130,24 +139,40 @@ describe("Connect Screen", () => {
       page: "Connect",
     });
     expect(mockTrack).not.toHaveBeenCalledWith(
-      "button_clicked",
+      "qrcode_scanned",
       scanSuccessEvent,
     );
   });
 
   describe("QR code scan", () => {
-    const scanSuccessCalls = () =>
-      mockTrack.mock.calls.filter(
-        ([, properties]) =>
-          JSON.stringify(properties) === JSON.stringify(scanSuccessEvent),
-      );
+    const flush = () => act(() => Promise.resolve());
 
-    const scan = async (data: string) => {
+    const scanFrame = (data: string) => {
+      act(() => {
+        scanner.onQRScan?.(data);
+      });
+    };
+
+    const scanSuccessCalls = () =>
+      mockTrack.mock.calls.filter(([name]) => name === "qrcode_scanned");
+
+    const renderScan = async () => {
       await renderWithRouter(() => <Connect mode="scan" />, "/connect");
-      const user = userEvent.setup();
-      const scanner = await screen.findByTestId("qr-scanner");
-      await user.click(scanner);
-      await user.paste(data);
+      return screen.findByTestId("qr-scanner");
+    };
+
+    const pendingPairing = () => {
+      let settle: (result: ConnectResult) => void = () => undefined;
+      mockOnConnect.mockReturnValueOnce(
+        new Promise<ConnectResult>((resolve) => {
+          settle = resolve;
+        }),
+      );
+      return (result: ConnectResult) => {
+        act(() => {
+          settle(result);
+        });
+      };
     };
 
     it.each([
@@ -157,139 +182,98 @@ describe("Connect Screen", () => {
         `ledgerlive:////wc?uri=${encodeURIComponent(wcUri)}`,
       ],
     ])(
-      "tracks the scan success and connects with the scan entry for %s",
+      "connects with the scan entry and tracks the scan success once paired for %s",
       async (_, data) => {
-        await scan(data);
+        const user = userEvent.setup();
+        const input = await renderScan();
+        await user.click(input);
+        await user.paste(data);
+        await flush();
 
+        expect(mockOnConnect).toHaveBeenCalledWith(new URL(wcUri), "scan");
         expect(mockTrack).toHaveBeenCalledWith(
-          "button_clicked",
+          "qrcode_scanned",
           scanSuccessEvent,
         );
-        expect(mockOnConnect).toHaveBeenCalledWith(new URL(wcUri), "scan");
       },
     );
 
-    it("handles a QR code only once while it stays in front of the camera", async () => {
-      await renderWithRouter(() => <Connect mode="scan" />, "/connect");
-      await screen.findByTestId("qr-scanner");
+    it("does not track the scan success before the pairing is done", async () => {
+      const settle = pendingPairing();
+      await renderScan();
 
-      act(() => {
-        scanner.onQRScan?.(wcUri);
-        scanner.onQRScan?.(wcUri);
-        scanner.onQRScan?.(wcUri);
-      });
+      scanFrame(wcUri);
+
+      expect(scanSuccessCalls()).toHaveLength(0);
+
+      settle({ status: "paired" });
+      await flush();
+
+      expect(scanSuccessCalls()).toHaveLength(1);
+    });
+
+    it("ignores the QR code while a pairing is in progress and shows the loader", async () => {
+      const settle = pendingPairing();
+      const input = await renderScan();
+      expect(input).toHaveAttribute("data-loading", "false");
+
+      scanFrame(wcUri);
+      scanFrame(wcUri);
+      scanFrame(otherWcUri);
 
       expect(mockOnConnect).toHaveBeenCalledTimes(1);
-      expect(scanSuccessCalls()).toHaveLength(1);
+      expect(input).toHaveAttribute("data-loading", "true");
+
+      settle({ status: "paired" });
+      await flush();
+
+      expect(input).toHaveAttribute("data-loading", "false");
     });
 
-    it("retries the same QR code after a failed pairing", async () => {
-      mockOnConnect.mockResolvedValueOnce({
-        status: "failed",
-        error: new Error("pairing failed"),
-      });
-      await renderWithRouter(() => <Connect mode="scan" />, "/connect");
-      await screen.findByTestId("qr-scanner");
+    it.each([
+      ["failed", { status: "failed", error: new Error("pairing failed") }],
+      ["unsupported-version", { status: "unsupported-version" }],
+      ["ignored", { status: "ignored", reason: "pairing-in-progress" }],
+    ] as [string, ConnectResult][])(
+      "does not track the scan success and allows scanning again after a %s result",
+      async (_, result) => {
+        mockOnConnect.mockResolvedValueOnce(result);
+        await renderScan();
 
-      act(() => {
-        scanner.onQRScan?.(wcUri);
-      });
-      await act(() => Promise.resolve());
-      act(() => {
-        scanner.onQRScan?.(wcUri);
-      });
+        scanFrame(wcUri);
+        await flush();
+        scanFrame(wcUri);
+        await flush();
+
+        expect(mockOnConnect).toHaveBeenCalledTimes(2);
+        expect(mockOnConnect).toHaveBeenNthCalledWith(
+          2,
+          new URL(wcUri),
+          "scan",
+        );
+        expect(scanSuccessCalls()).toHaveLength(1);
+      },
+    );
+
+    it("tracks the scan success for each successful pairing", async () => {
+      await renderScan();
+
+      scanFrame(wcUri);
+      await flush();
+      scanFrame(wcUri);
+      await flush();
 
       expect(mockOnConnect).toHaveBeenCalledTimes(2);
-      expect(mockOnConnect).toHaveBeenNthCalledWith(2, new URL(wcUri), "scan");
-      expect(scanSuccessCalls()).toHaveLength(1);
+      expect(scanSuccessCalls()).toHaveLength(2);
     });
 
-    it("tracks the scan success once when the same QR code keeps failing", async () => {
-      mockOnConnect.mockResolvedValue({
-        status: "failed",
-        error: new Error("pairing failed"),
-      });
-      await renderWithRouter(() => <Connect mode="scan" />, "/connect");
-      await screen.findByTestId("qr-scanner");
+    it("handles another QR code scanned after the first pairing settled", async () => {
+      await renderScan();
 
-      for (let frame = 0; frame < 3; frame++) {
-        act(() => {
-          scanner.onQRScan?.(wcUri);
-        });
-        await act(() => Promise.resolve());
-      }
-
-      expect(mockOnConnect).toHaveBeenCalledTimes(3);
-      expect(scanSuccessCalls()).toHaveLength(1);
-    });
-
-    it("tracks the scan success again when a QR code is scanned again after another one", async () => {
-      const otherWcUri = wcUri.replace("7f6e504b", "0a1b2c3d");
-      await renderWithRouter(() => <Connect mode="scan" />, "/connect");
-      await screen.findByTestId("qr-scanner");
-
-      act(() => {
-        scanner.onQRScan?.(wcUri);
-        scanner.onQRScan?.(otherWcUri);
-        scanner.onQRScan?.(wcUri);
-      });
-
-      expect(scanSuccessCalls()).toHaveLength(3);
-    });
-
-    it("keeps handling a QR code only once after it succeeded", async () => {
-      await renderWithRouter(() => <Connect mode="scan" />, "/connect");
-      await screen.findByTestId("qr-scanner");
-
-      act(() => {
-        scanner.onQRScan?.(wcUri);
-      });
-      await act(() => Promise.resolve());
-      act(() => {
-        scanner.onQRScan?.(wcUri);
-      });
-
-      expect(mockOnConnect).toHaveBeenCalledTimes(1);
-    });
-
-    it("keeps the guard of a newer QR code when an older pairing fails", async () => {
-      const otherWcUri = wcUri.replace("7f6e504b", "0a1b2c3d");
-      let failFirstPairing: (result: ConnectResult) => void = () => undefined;
-      mockOnConnect.mockReturnValueOnce(
-        new Promise<ConnectResult>((resolve) => {
-          failFirstPairing = resolve;
-        }),
-      );
-      await renderWithRouter(() => <Connect mode="scan" />, "/connect");
-      await screen.findByTestId("qr-scanner");
-
-      act(() => {
-        scanner.onQRScan?.(wcUri);
-        scanner.onQRScan?.(otherWcUri);
-      });
-      act(() => {
-        failFirstPairing({
-          status: "failed",
-          error: new Error("pairing failed"),
-        });
-      });
-      await act(() => Promise.resolve());
-      act(() => {
-        scanner.onQRScan?.(otherWcUri);
-      });
-
-      expect(mockOnConnect).toHaveBeenCalledTimes(2);
-    });
-
-    it("handles another QR code scanned after the first one", async () => {
-      const otherWcUri = wcUri.replace("7f6e504b", "0a1b2c3d");
-      await renderWithRouter(() => <Connect mode="scan" />, "/connect");
-      await screen.findByTestId("qr-scanner");
-
-      act(() => {
-        scanner.onQRScan?.(wcUri);
-        scanner.onQRScan?.(otherWcUri);
-      });
+      scanFrame(wcUri);
+      await flush();
+      scanFrame(otherWcUri);
+      await flush();
 
       expect(mockOnConnect).toHaveBeenNthCalledWith(1, new URL(wcUri), "scan");
       expect(mockOnConnect).toHaveBeenNthCalledWith(
@@ -304,13 +288,22 @@ describe("Connect Screen", () => {
       ["an unsupported protocol", "https://example.com"],
       ["a Ledger Wallet uri without uri param", "ledgerlive:////wc"],
     ])("ignores %s", async (_, data) => {
-      await scan(data);
+      await renderScan();
 
-      expect(mockTrack).not.toHaveBeenCalledWith(
-        "button_clicked",
-        scanSuccessEvent,
-      );
+      scanFrame(data);
+      await flush();
+
+      expect(scanSuccessCalls()).toHaveLength(0);
       expect(mockOnConnect).not.toHaveBeenCalled();
+    });
+
+    it("rethrows unexpected errors", async () => {
+      mockOnConnect.mockImplementationOnce(() => {
+        throw new RangeError("boom");
+      });
+      await renderScan();
+
+      expect(() => scanFrame(wcUri)).toThrow(RangeError);
     });
   });
 });

@@ -1,6 +1,6 @@
 import styled from "styled-components";
 import { Input, Button, Text, Flex, InfiniteLoader } from "@ledgerhq/react-ui";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   ArrowLeftMedium,
   PasteMedium,
@@ -64,8 +64,6 @@ export function Connect({ mode }: Props) {
   const [scanner, setScanner] = useState(mode === "scan");
   const analytics = useAnalytics();
   const [connecting, setConnecting] = useState(false);
-  const lastScannedUriRef = useRef<string | undefined>(undefined);
-  const lastTrackedUriRef = useRef<string | undefined>(undefined);
 
   const { onConnect } = useConnect(navigate);
 
@@ -114,24 +112,21 @@ export function Connect({ mode }: Props) {
         switch (url.protocol) {
           // handle usual wallet connect URIs
           case "wc:": {
-            const scannedUri = url.toString();
-            if (scannedUri === lastScannedUriRef.current) break;
-            lastScannedUriRef.current = scannedUri;
-            if (scannedUri !== lastTrackedUriRef.current) {
-              lastTrackedUriRef.current = scannedUri;
-              analytics.track("button_clicked", {
-                button: "WC-Scan QR Code Success",
-                page: "Connect",
+            if (connecting) break;
+            setConnecting(true);
+
+            void onConnect(url, "scan")
+              .then((result) => {
+                if (result.status === "paired") {
+                  analytics.track("qrcode_scanned", {
+                    button: "WC-Scan QR Code Success",
+                    page: "Connect",
+                  });
+                }
+              })
+              .finally(() => {
+                setConnecting(false);
               });
-            }
-            void onConnect(url, "scan").then((result) => {
-              const retryable =
-                result.status === "failed" ||
-                result.status === "unsupported-version";
-              if (retryable && lastScannedUriRef.current === scannedUri) {
-                lastScannedUriRef.current = undefined;
-              }
-            });
             break;
           }
 
@@ -153,7 +148,7 @@ export function Connect({ mode }: Props) {
         throw error;
       }
     },
-    [analytics, onConnect],
+    [analytics, connecting, onConnect],
   );
 
   const navigateToHome = useCallback(() => {
@@ -200,7 +195,7 @@ export function Connect({ mode }: Props) {
           <Flex justifyContent="center" width="100%" my={14}>
             <QRScannerContainer>
               {scanner ? (
-                <QRScanner onQRScan={tryConnect} />
+                <QRScanner onQRScan={tryConnect} loading={connecting} />
               ) : (
                 <>
                   <QrCodeMedium size={32} color="neutral.c100" />
