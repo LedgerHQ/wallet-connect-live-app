@@ -103,12 +103,10 @@ describe("handleTezosRequest", () => {
         utilsGeneric,
         "getAccountWithAddressAndChainId",
       ).mockReturnValueOnce({ id: "acc-1", address: TZ1 } as Account);
-      const signRaw = vi
-        .fn()
-        .mockResolvedValueOnce({
-          transactionHash: "ooHASH",
-          signedTransactionHex: "03ab",
-        });
+      const signRaw = vi.fn().mockResolvedValueOnce({
+        transactionHash: "ooHASH",
+        signedTransactionHex: "03ab",
+      });
       const client = { transaction: { signRaw } } as unknown as WalletAPIClient;
 
       const acceptRequestSpy = vi
