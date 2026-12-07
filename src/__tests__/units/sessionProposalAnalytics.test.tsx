@@ -88,16 +88,14 @@ const proposal = {
     eip155: { chains: ["eip155:1", "eip155:8453"], methods: [], events: [] },
     "eip155:10": { methods: [], events: [] },
     solana: { chains: [SOLANA_MAINNET], methods: [], events: [] },
+    "eip155:324": { methods: [], events: [] },
   },
 } as ProposalTypes.Struct;
 
-const requestedChains = [
-  "eip155:1",
-  "eip155:137",
-  "eip155:8453",
-  "eip155:10",
-  SOLANA_MAINNET,
-];
+const requestedNetworks = {
+  network: ["ethereum", "polygon", "base", "optimism", "solana", "eip155:324"],
+  unsupported_network: ["eip155:324"],
+};
 
 const dapp = sessionProposal.proposer.metadata.name;
 const url = sessionProposal.proposer.metadata.url;
@@ -128,7 +126,7 @@ describe("SessionProposal analytics", () => {
     expect(mocks.page).toHaveBeenCalledWith("Wallet Connect Session Request", {
       dapp,
       url,
-      network: requestedChains,
+      ...requestedNetworks,
       entry: "unknown",
       flow_id: flowId,
     });
@@ -172,7 +170,8 @@ describe("SessionProposal analytics", () => {
       page: "Wallet Connect Session Request",
       dapp,
       url,
-      network: ["eip155:1", "eip155:137"],
+      network: ["ethereum", "polygon"],
+      unsupported_network: [],
       entry: "unknown",
       flow_id: flowId,
     });
@@ -215,6 +214,7 @@ describe("SessionProposal analytics", () => {
       dapp,
       url,
       network: [],
+      unsupported_network: [],
       entry: "unknown",
       flow_id: flowId,
     });
@@ -233,7 +233,7 @@ describe("SessionProposal analytics", () => {
       page: "Wallet Connect Session Request",
       dapp,
       url,
-      network: requestedChains,
+      ...requestedNetworks,
       entry: "unknown",
       flow_id: flowId,
     });
