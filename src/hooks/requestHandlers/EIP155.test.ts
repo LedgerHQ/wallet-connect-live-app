@@ -95,36 +95,39 @@ describe("Testing EIP155 request handler mapping", () => {
     EIP155_SIGNING_METHODS.ETH_SIGN_TYPED_DATA,
     EIP155_SIGNING_METHODS.ETH_SIGN_TYPED_DATA_V3,
     EIP155_SIGNING_METHODS.ETH_SIGN_TYPED_DATA_V4,
-  ])("should call sign typed data when request method is %s", async (method) => {
-    const request: EIP155_REQUESTS = {
-      method,
-      params: ["0x123", '{"hello":"world"}'],
-    };
+  ])(
+    "should call sign typed data when request method is %s",
+    async (method) => {
+      const request: EIP155_REQUESTS = {
+        method,
+        params: ["0x123", '{"hello":"world"}'],
+      };
 
-    const signTypedDataSpy = vi.spyOn(signTypedDataModule, "signTypedData");
-    signTypedDataSpy.mockImplementationOnce(() => Promise.resolve());
+      const signTypedDataSpy = vi.spyOn(signTypedDataModule, "signTypedData");
+      signTypedDataSpy.mockImplementationOnce(() => Promise.resolve());
 
-    await handleEIP155Request(
-      request,
-      topic,
-      id,
-      chainId,
-      accounts,
-      walletAPIClient,
-      walletKit,
-    );
+      await handleEIP155Request(
+        request,
+        topic,
+        id,
+        chainId,
+        accounts,
+        walletAPIClient,
+        walletKit,
+      );
 
-    expect(signTypedDataSpy).toHaveBeenCalledTimes(1);
-    expect(signTypedDataSpy).toHaveBeenCalledWith(
-      request,
-      topic,
-      id,
-      chainId,
-      accounts,
-      walletAPIClient,
-      walletKit,
-    );
-  });
+      expect(signTypedDataSpy).toHaveBeenCalledTimes(1);
+      expect(signTypedDataSpy).toHaveBeenCalledWith(
+        request,
+        topic,
+        id,
+        chainId,
+        accounts,
+        walletAPIClient,
+        walletKit,
+      );
+    },
+  );
 
   it("should call sign transaction when request method is eth_signTransaction", async () => {
     const request: EIP155_REQUESTS = {

@@ -47,11 +47,7 @@ const baseWalletInfo: WalletInfo["result"] = {
   tracking: false,
 };
 
-function makeAccount(
-  id: string,
-  currency: string,
-  address: string,
-): Account {
+function makeAccount(id: string, currency: string, address: string): Account {
   return {
     id,
     name: id,
@@ -83,9 +79,9 @@ describe("useSupportedNamespaces", () => {
     store.set(walletInfoAtom as never, baseWalletInfo);
     store.set(walletCapabilitiesAtom as never, []);
 
-    mockedUseAccounts.mockReturnValue(
-      { data: [] } as unknown as ReturnType<typeof useAccounts>,
-    );
+    mockedUseAccounts.mockReturnValue({ data: [] } as unknown as ReturnType<
+      typeof useAccounts
+    >);
   });
 
   it("returns only selected EIP155 accounts and supported methods/events", () => {
@@ -109,7 +105,11 @@ describe("useSupportedNamespaces", () => {
       ...sessionProposal,
       requiredNamespaces: {
         eip155: {
-          methods: ["eth_sendTransaction", "wallet_getCapabilities", "bad_method"],
+          methods: [
+            "eth_sendTransaction",
+            "wallet_getCapabilities",
+            "bad_method",
+          ],
           chains: ["eip155:1"],
           events: ["chainChanged"],
         },
@@ -216,7 +216,8 @@ describe("useSupportedNamespaces", () => {
     };
 
     const { result } = renderHook(
-      () => useSupportedNamespaces(proposal, ["eth-1", "btc-1", "xrp-1", "sol-1"]),
+      () =>
+        useSupportedNamespaces(proposal, ["eth-1", "btc-1", "xrp-1", "sol-1"]),
       { wrapper: createHookWrapper(store) },
     );
 
@@ -446,10 +447,7 @@ describe("useSupportedNamespaces", () => {
         chains: ["tezos:NetXdQprcVkpaWU", "tezos:mainnet"],
         methods: ["tezos_send"],
         events: [],
-        accounts: [
-          "tezos:NetXdQprcVkpaWU:tz1abc",
-          "tezos:mainnet:tz1abc",
-        ],
+        accounts: ["tezos:NetXdQprcVkpaWU:tz1abc", "tezos:mainnet:tz1abc"],
       },
     });
   });
@@ -506,10 +504,7 @@ describe("useSupportedNamespaces", () => {
         chains: ["tezos:NetXdQprcVkpaWU", "tezos:mainnet"],
         methods: ["tezos_send"],
         events: [],
-        accounts: [
-          "tezos:NetXdQprcVkpaWU:tz1abc",
-          "tezos:mainnet:tz1abc",
-        ],
+        accounts: ["tezos:NetXdQprcVkpaWU:tz1abc", "tezos:mainnet:tz1abc"],
       },
     });
   });
@@ -581,7 +576,11 @@ describe("useSupportedNamespaces", () => {
       requiredNamespaces: {
         cosmos: {
           // signDirect is requested but unsupported — it must be filtered out.
-          methods: ["cosmos_getAccounts", "cosmos_signAmino", "cosmos_signDirect"],
+          methods: [
+            "cosmos_getAccounts",
+            "cosmos_signAmino",
+            "cosmos_signDirect",
+          ],
           chains: ["cosmos:bbn-1"],
           events: [],
         },

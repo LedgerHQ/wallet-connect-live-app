@@ -10,6 +10,17 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { enqueueSnackbar } from "notistack";
 import { useCallback, useMemo, useRef } from "react";
 
+export type ConnectIgnoredReason =
+  | "pairing-in-progress"
+  | "invalid-uri"
+  | "unsupported-protocol";
+
+export type ConnectResult =
+  | { status: "paired" }
+  | { status: "ignored"; reason: ConnectIgnoredReason }
+  | { status: "unsupported-version" }
+  | { status: "failed"; error: unknown };
+
 export function useConnect(
   navigate: UseNavigateResult<"/"> | UseNavigateResult<"/connect">,
 ) {
@@ -19,10 +30,10 @@ export function useConnect(
   const inFlightTopics = useRef(new Set<string>());
 
   const pairWithEntry = useCallback(
-    async (uri: string, entry: ConnectionEntry) => {
+    async (uri: string, entry: ConnectionEntry): Promise<ConnectResult> => {
       const { topic } = parseUri(uri);
       if (inFlightTopics.current.has(topic)) {
-        return;
+        return { status: "ignored", reason: "pairing-in-progress" };
       }
       inFlightTopics.current.add(topic);
       const restoreEntry = recordConnectionEntry({
@@ -30,7 +41,8 @@ export function useConnect(
         entry,
       });
       try {
-        return await core.pairing.pair({ uri });
+        await core.pairing.pair({ uri });
+        return { status: "paired" };
       } catch (error) {
         restoreEntry();
         throw error;
@@ -42,39 +54,37 @@ export function useConnect(
   );
 
   const startProposal = useCallback(
-    (uri: string, entry: ConnectionEntry) => {
+    async (uri: string, entry: ConnectionEntry): Promise<ConnectResult> => {
+      let url: URL;
       try {
-        const url = new URL(uri);
-
-        switch (url.protocol) {
-          // handle usual wallet connect URIs
-          case "wc:": {
-            return pairWithEntry(uri, entry);
-          }
-
-          // handle Ledger Live specific URIs
-          case "ledgerlive:": {
-            const uriParam = url.searchParams.get("uri");
-
-            if (url.pathname === "//wc" && uriParam) {
-              return startProposal(uriParam, entry);
-            }
-            break;
-          }
-        }
-      } catch (error) {
-        // bad urls are just ignored
-        if (error instanceof TypeError) {
-          return;
-        }
-        throw error;
+        url = new URL(uri);
+      } catch {
+        return { status: "ignored", reason: "invalid-uri" };
       }
+
+      switch (url.protocol) {
+        // handle usual wallet connect URIs
+        case "wc:": {
+          return pairWithEntry(uri, entry);
+        }
+
+        // handle Ledger Live specific URIs
+        case "ledgerlive:": {
+          const uriParam = url.searchParams.get("uri");
+
+          if (url.pathname === "//wc" && uriParam) {
+            return startProposal(uriParam, entry);
+          }
+        }
+      }
+
+      return { status: "ignored", reason: "unsupported-protocol" };
     },
     [pairWithEntry],
   );
 
   const onConnect = useCallback(
-    async (inputValue: URL, entry: ConnectionEntry) => {
+    async (inputValue: URL, entry: ConnectionEntry): Promise<ConnectResult> => {
       const uri = inputValue.toString();
       if (uri.includes("@1")) {
         await navigate({
@@ -83,9 +93,10 @@ export function useConnect(
           // to avoid showing this page again if the user reload the current page
           search: ({ uri: _, ...search }) => search,
         });
+        return { status: "unsupported-version" };
       } else {
         try {
-          await startProposal(uri, entry);
+          return await startProposal(uri, entry);
         } catch (error: unknown) {
           enqueueSnackbar(getErrorMessage(error), {
             errorType: "Connection error",
@@ -96,6 +107,7 @@ export function useConnect(
             },
           });
           console.error(error);
+          return { status: "failed", error };
         } finally {
           // Remove the uri from the search params to avoid trying to connect again if the user reload the current page
           await navigate({

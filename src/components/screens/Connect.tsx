@@ -112,7 +112,21 @@ export function Connect({ mode }: Props) {
         switch (url.protocol) {
           // handle usual wallet connect URIs
           case "wc:": {
-            void onConnect(url, "scan");
+            if (connecting) break;
+            setConnecting(true);
+
+            void onConnect(url, "scan")
+              .then((result) => {
+                if (result.status === "paired") {
+                  analytics.track("qrcode_scanned", {
+                    button: "WC-Scan QR Code Success",
+                    page: "Connect",
+                  });
+                }
+              })
+              .finally(() => {
+                setConnecting(false);
+              });
             break;
           }
 
@@ -134,7 +148,7 @@ export function Connect({ mode }: Props) {
         throw error;
       }
     },
-    [onConnect],
+    [analytics, connecting, onConnect],
   );
 
   const navigateToHome = useCallback(() => {
@@ -181,7 +195,7 @@ export function Connect({ mode }: Props) {
           <Flex justifyContent="center" width="100%" my={14}>
             <QRScannerContainer>
               {scanner ? (
-                <QRScanner onQRScan={tryConnect} />
+                <QRScanner onQRScan={tryConnect} loading={connecting} />
               ) : (
                 <>
                   <QrCodeMedium size={32} color="neutral.c100" />
