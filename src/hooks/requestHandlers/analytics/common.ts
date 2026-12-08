@@ -17,6 +17,7 @@ const ERROR_MESSAGE_FORMATTED: Record<string, string> = {
   [Errors.msgDecline]: "message_declined",
   [Errors.unsupportedChains]: "unsupported_chains",
   [Errors.unsupportedMethods]: "unsupported_methods",
+  [Errors.unsupportedAccounts]: "unsupported_accounts",
   [Errors.walletUpdateRequired]: "wallet_update_required",
   [getSdkError("USER_DISCONNECTED").message]: "user_disconnected",
 };

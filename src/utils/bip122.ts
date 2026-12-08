@@ -1,5 +1,42 @@
 import type { BIP122AccountAddress } from "@/data/methods/BIP122.methods";
+import {
+  compareAddresses,
+  getAccountWithAddressAndChainId,
+} from "@/utils/generic";
 import type { Account, WalletAPIClient } from "@ledgerhq/wallet-api-client";
+
+export async function findBip122MessageSigner(
+  accounts: Account[],
+  client: WalletAPIClient,
+  address: string,
+  sessionAccountAddress: string,
+  chainId: string,
+  isPathSupported: boolean,
+): Promise<{ account: Account; address: string; path?: string } | undefined> {
+  const sessionAccount = getAccountWithAddressAndChainId(
+    accounts,
+    sessionAccountAddress,
+    chainId,
+  );
+  if (!sessionAccount) {
+    return undefined;
+  }
+
+  if (compareAddresses(sessionAccount.address, address)) {
+    return { account: sessionAccount, address: sessionAccount.address };
+  }
+
+  if (!isPathSupported) {
+    return undefined;
+  }
+
+  const entry = (await fetchBip122Addresses(sessionAccount, client)).find(
+    (a) => a.path && compareAddresses(a.address, address),
+  );
+  return entry
+    ? { account: sessionAccount, address: entry.address, path: entry.path }
+    : undefined;
+}
 
 export async function fetchBip122Addresses(
   account: Account,

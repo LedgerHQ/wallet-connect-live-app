@@ -24,6 +24,7 @@ describe("formatErrorMessage", () => {
     [Errors.msgDecline, "message_declined"],
     [Errors.unsupportedChains, "unsupported_chains"],
     [Errors.unsupportedMethods, "unsupported_methods"],
+    [Errors.unsupportedAccounts, "unsupported_accounts"],
     [Errors.walletUpdateRequired, "wallet_update_required"],
     ["User disconnected.", "user_disconnected"],
   ])("maps %s to %s", (message, reason) => {

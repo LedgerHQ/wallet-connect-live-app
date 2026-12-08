@@ -14,13 +14,17 @@ import { PsbtV2 } from "@ledgerhq/psbtv2";
 import BigNumber from "bignumber.js";
 import { networks, payments, Psbt } from "bitcoinjs-lib";
 import { vi } from "vitest";
-import { isDerivedAppPsbtSupportEnabled } from "@/utils/helper.util";
+import {
+  isBip122SignMessagePathSupported,
+  isDerivedAppPsbtSupportEnabled,
+} from "@/utils/helper.util";
 import { getBip122Network } from "@/utils/psbt";
 import { handleBIP122Request } from "./BIP122";
 import * as utils from "./utils";
 
 vi.mock("@/utils/helper.util", async (importOriginal) => ({
   ...(await importOriginal()),
+  isBip122SignMessagePathSupported: vi.fn(() => true),
   isDerivedAppPsbtSupportEnabled: vi.fn(() => true),
 }));
 
@@ -87,6 +91,296 @@ function makeClient(
 const walletkit = {} as IWalletKit;
 const topic = "topic";
 const requestId = 0;
+
+describe("handleBIP122Request — BIP122_SIGN_MESSAGE", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const olderAddress = "bc1qolderaddress";
+  const olderPath = "m/84'/0'/0'/0/3";
+  const otherAccountAddress = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+  const walletInfo = {
+    tracking: false,
+    wallet: { name: "ledger-live-desktop", version: "4.30.0" },
+  };
+
+  function callSignMessage(
+    options: {
+      account?: string;
+      address?: string;
+      accounts?: Account[];
+      withWalletInfo?: boolean;
+      getAddressesImpl?: () => Promise<{ address: string; path?: string }[]>;
+    } = {},
+  ) {
+    const sign = vi.fn(() => Promise.resolve(Buffer.from("signature")));
+    const getAddresses = vi.fn(
+      options.getAddressesImpl ??
+        (() =>
+          Promise.resolve([
+            { address: testAddress!, path: "m/84'/0'/0'/0/0" },
+            { address: olderAddress, path: olderPath },
+          ])),
+    );
+    const client = {
+      message: { sign },
+      bitcoin: { getAddresses },
+    } as unknown as WalletAPIClient;
+    const call = handleBIP122Request(
+      {
+        method: BIP122_SIGNING_METHODS.BIP122_SIGN_MESSAGE,
+        params: {
+          message: "hello",
+          account: options.account ?? testAddress!,
+          ...(options.address !== undefined && { address: options.address }),
+        },
+      },
+      topic,
+      requestId,
+      BTC_CHAIN_ID,
+      {
+        accounts: options.accounts ?? [makeAccount()],
+        client,
+        walletkit,
+        ...(options.withWalletInfo !== false && { walletInfo }),
+      },
+    );
+    return { sign, getAddresses, call };
+  }
+
+  it("signs with the current receive address without a path", async () => {
+    const acceptSpy = vi.spyOn(utils, "acceptRequest");
+    const { sign, getAddresses, call } = callSignMessage({
+      address: testAddress!,
+    });
+
+    await call;
+
+    expect(getAddresses).not.toHaveBeenCalled();
+    expect(sign).toHaveBeenCalledWith(
+      "bitcoin-account-id",
+      Buffer.from("hello"),
+      undefined,
+    );
+    expect(acceptSpy).toHaveBeenCalledWith(
+      walletkit,
+      topic,
+      requestId,
+      expect.objectContaining({ address: testAddress }),
+    );
+  });
+
+  it("signs with the current receive address when address param is omitted", async () => {
+    const acceptSpy = vi.spyOn(utils, "acceptRequest");
+    const { sign, getAddresses, call } = callSignMessage();
+
+    await call;
+
+    expect(getAddresses).not.toHaveBeenCalled();
+    expect(sign).toHaveBeenCalledWith(
+      "bitcoin-account-id",
+      Buffer.from("hello"),
+      undefined,
+    );
+    expect(acceptSpy).toHaveBeenCalledWith(
+      walletkit,
+      topic,
+      requestId,
+      expect.objectContaining({ address: testAddress }),
+    );
+  });
+
+  it("signs with another address of the session account using its path", async () => {
+    const acceptSpy = vi.spyOn(utils, "acceptRequest");
+    const { sign, call } = callSignMessage({ address: olderAddress });
+
+    await call;
+
+    expect(isBip122SignMessagePathSupported).toHaveBeenCalledWith(walletInfo);
+    expect(sign).toHaveBeenCalledWith(
+      "bitcoin-account-id",
+      Buffer.from("hello"),
+      { path: olderPath },
+    );
+    expect(acceptSpy).toHaveBeenCalledWith(
+      walletkit,
+      topic,
+      requestId,
+      expect.objectContaining({ address: olderAddress }),
+    );
+  });
+
+  it("rejects with unsupportedAccounts when the address is not in the session account", async () => {
+    const rejectSpy = vi.spyOn(utils, "rejectRequest");
+    const { sign, call } = callSignMessage({ address: "bc1qunknownaddress" });
+
+    await call;
+
+    expect(sign).not.toHaveBeenCalled();
+    expect(rejectSpy).toHaveBeenCalledWith(
+      walletkit,
+      topic,
+      requestId,
+      utils.Errors.unsupportedAccounts,
+      5103,
+    );
+  });
+
+  it("rejects with unsupportedAccounts when address belongs to another account", async () => {
+    const rejectSpy = vi.spyOn(utils, "rejectRequest");
+    const otherAccount = makeAccount({
+      id: "other-bitcoin-account-id",
+      address: otherAccountAddress,
+    });
+    const { sign, call } = callSignMessage({
+      account: testAddress!,
+      address: otherAccountAddress,
+      accounts: [makeAccount(), otherAccount],
+    });
+
+    await call;
+
+    expect(sign).not.toHaveBeenCalled();
+    expect(rejectSpy).toHaveBeenCalledWith(
+      walletkit,
+      topic,
+      requestId,
+      utils.Errors.unsupportedAccounts,
+      5103,
+    );
+  });
+
+  it("rejects with unsupportedAccounts when account is not in accounts", async () => {
+    const rejectSpy = vi.spyOn(utils, "rejectRequest");
+    const { sign, getAddresses, call } = callSignMessage({
+      account: "bc1qunknownaccount",
+      address: olderAddress,
+    });
+
+    await call;
+
+    expect(getAddresses).not.toHaveBeenCalled();
+    expect(sign).not.toHaveBeenCalled();
+    expect(rejectSpy).toHaveBeenCalledWith(
+      walletkit,
+      topic,
+      requestId,
+      utils.Errors.unsupportedAccounts,
+      5103,
+    );
+  });
+
+  it.each([
+    [
+      "returns an entry without a path",
+      () => Promise.resolve([{ address: olderAddress }]),
+    ],
+    ["throws", () => Promise.reject(new Error("Unsupported method"))],
+  ])(
+    "rejects with unsupportedAccounts when getAddresses %s",
+    async (_, getAddressesImpl) => {
+      const rejectSpy = vi.spyOn(utils, "rejectRequest");
+      const { sign, call } = callSignMessage({
+        address: olderAddress,
+        getAddressesImpl,
+      });
+
+      await call;
+
+      expect(sign).not.toHaveBeenCalled();
+      expect(rejectSpy).toHaveBeenCalledWith(
+        walletkit,
+        topic,
+        requestId,
+        utils.Errors.unsupportedAccounts,
+        5103,
+      );
+    },
+  );
+
+  it("rejects another address with unsupportedAccounts when the wallet can't sign with a path", async () => {
+    vi.mocked(isBip122SignMessagePathSupported).mockReturnValueOnce(false);
+    const rejectSpy = vi.spyOn(utils, "rejectRequest");
+    const { sign, getAddresses, call } = callSignMessage({
+      address: olderAddress,
+    });
+
+    await call;
+
+    expect(getAddresses).not.toHaveBeenCalled();
+    expect(sign).not.toHaveBeenCalled();
+    expect(rejectSpy).toHaveBeenCalledWith(
+      walletkit,
+      topic,
+      requestId,
+      utils.Errors.unsupportedAccounts,
+      5103,
+    );
+  });
+
+  it("rejects another address with unsupportedAccounts when walletInfo is unknown", async () => {
+    const rejectSpy = vi.spyOn(utils, "rejectRequest");
+    const { sign, getAddresses, call } = callSignMessage({
+      address: olderAddress,
+      withWalletInfo: false,
+    });
+
+    await call;
+
+    expect(getAddresses).not.toHaveBeenCalled();
+    expect(sign).not.toHaveBeenCalled();
+    expect(rejectSpy).toHaveBeenCalledWith(
+      walletkit,
+      topic,
+      requestId,
+      utils.Errors.unsupportedAccounts,
+      5103,
+    );
+  });
+
+  it("still signs with the current receive address when the wallet can't sign with a path", async () => {
+    vi.mocked(isBip122SignMessagePathSupported).mockReturnValueOnce(false);
+    const { sign, call } = callSignMessage({ address: testAddress! });
+
+    await call;
+
+    expect(sign).toHaveBeenCalledWith(
+      "bitcoin-account-id",
+      Buffer.from("hello"),
+      undefined,
+    );
+  });
+});
+
+describe("handleBIP122Request — BIP122_SIGN_MESSAGE_LEGACY", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("rejects with unsupportedAccounts when no account matches the address", async () => {
+    const rejectSpy = vi.spyOn(utils, "rejectRequest");
+
+    await handleBIP122Request(
+      {
+        method: BIP122_SIGNING_METHODS.BIP122_SIGN_MESSAGE_LEGACY,
+        params: { message: "hello", address: "bc1qunknownaddress" },
+      },
+      topic,
+      requestId,
+      BTC_CHAIN_ID,
+      {
+        accounts: [makeAccount()],
+        client: makeClient(() => Promise.resolve({ psbtSigned: "irrelevant" })),
+        walletkit,
+      },
+    );
+
+    expect(rejectSpy).toHaveBeenCalledWith(
+      walletkit,
+      topic,
+      requestId,
+      utils.Errors.unsupportedAccounts,
+      5103,
+    );
+  });
+});
 
 describe("handleBIP122Request — BIP122_SIGN_PSBT", () => {
   beforeEach(() => vi.clearAllMocks());

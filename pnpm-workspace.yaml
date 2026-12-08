@@ -6,7 +6,7 @@ allowBuilds:
   keccak: false
   utf-8-validate: false
 minimumReleaseAgeExclude:
-  - '@ledgerhq/wallet-api-client@1.19.0'
-  - '@ledgerhq/wallet-api-core@2.5.0'
+  - '@ledgerhq/wallet-api-client@1.19.0 || 1.19.1'
+  - '@ledgerhq/wallet-api-core@2.5.0 || 2.6.0'
 patchedDependencies:
   react-qr-reader: patches/react-qr-reader.patch

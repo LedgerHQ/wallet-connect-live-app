@@ -222,6 +222,19 @@ const SOLANA_MIN_VERSIONS: Record<string, string> = {
 export const isSolanaSupportEnabled = createSupportChecker(SOLANA_MIN_VERSIONS);
 
 /**
+ * Minimum versions of Ledger Wallet that honor `options.path` in `message.sign` for Bitcoin
+ * family accounts. An older host ignores `options.path` and signs with the current receive
+ * address instead, so non-current addresses are rejected until the host supports it.
+ * A wallet without an entry is treated as too old.
+ */
+export const BIP122_SIGN_MESSAGE_PATH_MIN_VERSIONS: Record<string, string> = {};
+
+/** Check if the wallet honors `options.path` in `message.sign` for BIP122 accounts */
+export const isBip122SignMessagePathSupported = createSupportChecker(
+  BIP122_SIGN_MESSAGE_PATH_MIN_VERSIONS,
+);
+
+/**
  * Minimum versions of Ledger Wallet that open the device app named in `bitcoin.signPsbt` options.
  * An older host ignores the option and signs with the Bitcoin app, so a PSBT meant for a derived
  * app is declined there. A wallet without an entry is treated as too old.
