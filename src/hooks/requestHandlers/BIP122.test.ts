@@ -349,6 +349,77 @@ describe("handleBIP122Request — BIP122_SIGN_MESSAGE", () => {
       undefined,
     );
   });
+
+  it("matches Bech32 addresses case-insensitively", async () => {
+    const acceptSpy = vi.spyOn(utils, "acceptRequest");
+    const { sign, call } = callSignMessage({
+      account: testAddress!.toUpperCase(),
+      address: olderAddress.toUpperCase(),
+    });
+
+    await call;
+
+    expect(sign).toHaveBeenCalledWith(
+      "bitcoin-account-id",
+      Buffer.from("hello"),
+      { path: olderPath },
+    );
+    expect(acceptSpy).toHaveBeenCalledWith(
+      walletkit,
+      topic,
+      requestId,
+      expect.objectContaining({ address: olderAddress }),
+    );
+  });
+
+  it("rejects a case-altered Base58Check address for both current and older addresses", async () => {
+    const base58Current = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
+    const base58Older = "1BoatSLRHtKNngkdXEeobR76b53LETtpyT";
+    const base58Account = makeAccount({ address: base58Current });
+    const getAddressesImpl = () =>
+      Promise.resolve([
+        { address: base58Current, path: "m/44'/0'/0'/0/0" },
+        { address: base58Older, path: "m/44'/0'/0'/0/1" },
+      ]);
+
+    const rejectSpy = vi.spyOn(utils, "rejectRequest");
+
+    const currentMismatch = callSignMessage({
+      account: base58Current,
+      address: base58Current.toLowerCase(),
+      accounts: [base58Account],
+      getAddressesImpl,
+    });
+    await currentMismatch.call;
+    expect(currentMismatch.sign).not.toHaveBeenCalled();
+
+    const olderMismatch = callSignMessage({
+      account: base58Current,
+      address: base58Older.toLowerCase(),
+      accounts: [base58Account],
+      getAddressesImpl,
+    });
+    await olderMismatch.call;
+    expect(olderMismatch.sign).not.toHaveBeenCalled();
+
+    expect(rejectSpy).toHaveBeenCalledTimes(2);
+    expect(rejectSpy).toHaveBeenNthCalledWith(
+      1,
+      walletkit,
+      topic,
+      requestId,
+      utils.Errors.unsupportedAccounts,
+      5103,
+    );
+    expect(rejectSpy).toHaveBeenNthCalledWith(
+      2,
+      walletkit,
+      topic,
+      requestId,
+      utils.Errors.unsupportedAccounts,
+      5103,
+    );
+  });
 });
 
 describe("handleBIP122Request — BIP122_SIGN_MESSAGE_LEGACY", () => {

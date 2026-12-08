@@ -14,6 +14,7 @@ import {
   walletKitAtom,
 } from "@/store/walletKit.store";
 import { OneClickAuthPayload } from "@/types/types";
+import { normalizeBip122Address } from "@/utils/bip122";
 import {
   getErrorMessage,
   getSafeRedirectUrl,
@@ -283,13 +284,22 @@ export default function useWalletConnect() {
             );
           } else if (isBIP122Chain(chainId, request)) {
             const session = walletKit.engine.signClient.session.get(topic);
-            const bip122Accounts = session?.namespaces.bip122?.accounts ?? [];
-            const sessionAddress = bip122Accounts
-              .find((a) => a.startsWith(chainId + ":"))
-              ?.split(":")[2];
+            const bip122ChainAddresses = (
+              session?.namespaces.bip122?.accounts ?? []
+            )
+              .filter((a) => a.startsWith(chainId + ":"))
+              .map((a) => a.slice(chainId.length + 1));
+            const sessionAddress = bip122ChainAddresses[0];
+            const approvedBip122Addresses = new Set(
+              bip122ChainAddresses.map(normalizeBip122Address),
+            );
 
             await handleBIP122Request(request, topic, id, chainId, {
-              accounts: accounts.data,
+              accounts: accounts.data.filter((account) =>
+                approvedBip122Addresses.has(
+                  normalizeBip122Address(account.address),
+                ),
+              ),
               client: requestClient,
               walletkit: analyticsWalletKit,
               walletCapabilities,

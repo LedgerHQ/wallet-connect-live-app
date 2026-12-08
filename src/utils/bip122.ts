@@ -1,9 +1,34 @@
 import type { BIP122AccountAddress } from "@/data/methods/BIP122.methods";
-import {
-  compareAddresses,
-  getAccountWithAddressAndChainId,
-} from "@/utils/generic";
+import { getCurrencyByChainId } from "@/utils/helper.util";
 import type { Account, WalletAPIClient } from "@ledgerhq/wallet-api-client";
+
+/**
+ * Known Bech32/Bech32m human-readable part prefixes (HRP + "1" separator)
+ * for the BIP122 networks supported by this app. Bech32 addresses are
+ * case-insensitive (BIP 173/350); Base58Check addresses are case-sensitive.
+ */
+const BECH32_PREFIXES = ["bc1", "tb1", "bcrt1", "ltc1", "tltc1"];
+
+function isBech32Address(address: string): boolean {
+  const lower = address.toLowerCase();
+  return BECH32_PREFIXES.some((prefix) => lower.startsWith(prefix));
+}
+
+/**
+ * Normalise a BIP122 address for storage / comparison.
+ * Bech32/Bech32m → lowercase (canonical per BIP 173/350).
+ * Base58Check    → unchanged (casing is significant).
+ */
+export function normalizeBip122Address(address: string): string {
+  return isBech32Address(address) ? address.toLowerCase() : address;
+}
+
+/**
+ * Compare two BIP122 addresses using encoding-aware normalisation.
+ */
+export function bip122AddressesMatch(addr1: string, addr2: string): boolean {
+  return normalizeBip122Address(addr1) === normalizeBip122Address(addr2);
+}
 
 export async function findBip122MessageSigner(
   accounts: Account[],
@@ -13,16 +38,17 @@ export async function findBip122MessageSigner(
   chainId: string,
   isPathSupported: boolean,
 ): Promise<{ account: Account; address: string; path?: string } | undefined> {
-  const sessionAccount = getAccountWithAddressAndChainId(
-    accounts,
-    sessionAccountAddress,
-    chainId,
+  const currency = getCurrencyByChainId(chainId);
+  const sessionAccount = accounts.find(
+    (a) =>
+      a.currency === currency &&
+      bip122AddressesMatch(a.address, sessionAccountAddress),
   );
   if (!sessionAccount) {
     return undefined;
   }
 
-  if (compareAddresses(sessionAccount.address, address)) {
+  if (bip122AddressesMatch(sessionAccount.address, address)) {
     return { account: sessionAccount, address: sessionAccount.address };
   }
 
@@ -31,7 +57,7 @@ export async function findBip122MessageSigner(
   }
 
   const entry = (await fetchBip122Addresses(sessionAccount, client)).find(
-    (a) => a.path && compareAddresses(a.address, address),
+    (a) => a.path && bip122AddressesMatch(a.address, address),
   );
   return entry
     ? { account: sessionAccount, address: entry.address, path: entry.path }

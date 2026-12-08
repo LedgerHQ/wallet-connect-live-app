@@ -425,6 +425,65 @@ describe("useWalletConnect", () => {
     },
   );
 
+  it("filters bip122 accounts to those approved for the session and chain", async () => {
+    const approvedBtc = {
+      id: "btc-1",
+      address: "bc1qbtc",
+      currency: "bitcoin",
+    };
+    const unapprovedBtc = {
+      id: "btc-2",
+      address: "bc1qother",
+      currency: "bitcoin",
+    };
+    const approvedOtherChain = {
+      id: "ltc-1",
+      address: "ltc1qltc",
+      currency: "litecoin",
+    };
+    mockedUseAccounts.mockReturnValue({
+      data: [approvedBtc, unapprovedBtc, approvedOtherChain],
+    } as ReturnType<typeof useAccounts>);
+    walletKitMock.engine.signClient.session.get.mockReturnValue({
+      ...sessionRecord,
+      namespaces: {
+        bip122: {
+          accounts: [
+            "bip122:000000000019d6689c085ae165831e93:bc1qbtc",
+            "bip122:12a765e31ffd4059bada1e25190f6e98:ltc1qltc",
+          ],
+        },
+      },
+    } as never);
+    mountHook();
+
+    walletKitListeners.get("session_request")?.({
+      topic: "topic-1",
+      id: 1,
+      params: {
+        chainId: "bip122:000000000019d6689c085ae165831e93",
+        request: {
+          method: "signMessage",
+          params: { account: "bc1qother", message: "hello" },
+        },
+      },
+      verifyContext: {},
+    });
+
+    await waitFor(() => {
+      expect(mockedHandleBIP122Request).toHaveBeenCalledWith(
+        expect.anything(),
+        "topic-1",
+        1,
+        "bip122:000000000019d6689c085ae165831e93",
+        expect.objectContaining({
+          accounts: [approvedBtc],
+          sessionAddress: "bc1qbtc",
+        }),
+      );
+    });
+  });
+
   it.each([
     { name: "canonical", chainId: "tezos:NetXdQprcVkpaWU" },
     { name: "taquito alias", chainId: "tezos:mainnet" },
