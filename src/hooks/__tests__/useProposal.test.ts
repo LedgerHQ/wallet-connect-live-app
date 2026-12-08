@@ -1,9 +1,7 @@
 import sessionProposal from "@/data/mocks/sessionProposal.example.json";
 import sessionProposalNotSupported from "@/data/mocks/sessionProposalNotSupported.example.json";
 import {
-  AccountsInChain,
   formatAccountsByChain,
-  getApprovedNetworks,
   getChains,
   sortAlphabetic,
   sortChains,
@@ -11,7 +9,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 
 import { ACCOUNT_MOCK } from "@/tests/mocks/account.mock";
-import { SUI_MIN_VERSIONS } from "@/utils/helper.util";
+import { SUI_MIN_VERSIONS, isLegacySolanaProposal } from "@/utils/helper.util";
 import { WalletInfo } from "@ledgerhq/wallet-api-client";
 import { ProposalTypes } from "@walletconnect/types";
 
@@ -612,85 +610,41 @@ describe("sortChains", () => {
   });
 });
 
-describe("getApprovedNetworks", () => {
-  const entry = (chain: string, accountIds: string[]): AccountsInChain => ({
-    chain,
-    displayName: chain,
-    isSupported: true,
-    isRequired: false,
-    accounts: accountIds.map((id) => ({ ...ACCOUNT_MOCK, id })),
-  });
-  const cosmosCapabilities = ["transaction.signRaw", "account.getPublicKey"];
+const SOLANA_MAINNET = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
 
-  it("returns the chains having a selected account", () => {
-    expect(
-      getApprovedNetworks(
-        [entry("ethereum", ["eth-1"]), entry("polygon", ["poly-1"])],
-        ["eth-1"],
-        [],
-      ),
-    ).toEqual(["ethereum"]);
+describe("isLegacySolanaProposal", () => {
+  const LEGACY = "solana:4sGjMW1sUnHzSxGspuhpqLDx6wiyjNtZ";
+  const namespace = (chains: string[]) => ({
+    chains,
+    methods: [],
+    events: [],
   });
 
-  it("returns nothing when no account is selected", () => {
-    expect(getApprovedNetworks([entry("ethereum", ["eth-1"])], [], [])).toEqual(
-      [],
+  it("is true when the required Solana namespace starts with the legacy chain", () => {
+    expect(isLegacySolanaProposal({ solana: namespace([LEGACY]) }, {})).toBe(
+      true,
     );
   });
 
-  it("returns a chain without account only when it has none selected", () => {
-    expect(getApprovedNetworks([entry("eip155:324", [])], ["x"], [])).toEqual(
-      [],
-    );
-  });
-
-  it("reports a selected Babylon account when cosmos is supported", () => {
+  it("is true when the optional Solana namespace starts with the legacy chain", () => {
     expect(
-      getApprovedNetworks(
-        [entry("babylon", ["bbn-1"])],
-        ["bbn-1"],
-        cosmosCapabilities,
+      isLegacySolanaProposal(
+        {},
+        { solana: namespace([LEGACY, SOLANA_MAINNET]) },
       ),
-    ).toEqual(["babylon"]);
+    ).toBe(true);
   });
 
-  it("ignores a selected Babylon account when cosmos is not supported", () => {
+  it("is false when the legacy chain is not the first one", () => {
     expect(
-      getApprovedNetworks([entry("babylon", ["bbn-1"])], ["bbn-1"], []),
-    ).toEqual([]);
-  });
-
-  it("ignores an unselected Babylon account when cosmos is supported", () => {
-    expect(
-      getApprovedNetworks(
-        [entry("babylon", ["bbn-1"])],
-        [],
-        cosmosCapabilities,
+      isLegacySolanaProposal(
+        {},
+        { solana: namespace([SOLANA_MAINNET, LEGACY]) },
       ),
-    ).toEqual([]);
+    ).toBe(false);
   });
 
-  it("approves every requested Sui chain when one Sui account is selected", () => {
-    expect(
-      getApprovedNetworks(
-        [
-          entry("ethereum", ["eth-1"]),
-          entry("sui", ["sui-1"]),
-          entry("sui_testnet", []),
-        ],
-        ["sui-1"],
-        [],
-      ),
-    ).toEqual(["sui", "sui_testnet"]);
-  });
-
-  it("does not report Sui chains when no Sui account is selected", () => {
-    expect(
-      getApprovedNetworks(
-        [entry("ethereum", ["eth-1"]), entry("sui", ["sui-1"])],
-        ["eth-1"],
-        [],
-      ),
-    ).toEqual(["ethereum"]);
+  it("is false without Solana namespace", () => {
+    expect(isLegacySolanaProposal({}, {})).toBe(false);
   });
 });

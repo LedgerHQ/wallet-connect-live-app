@@ -61,6 +61,14 @@ export function useProposal(
   const { buildEip155Namespace, buildSupportedNamespaces } =
     useSupportedNamespaces(proposal, selectedAccounts);
 
+  const approvedChains = useMemo(
+    () =>
+      Object.values(buildSupportedNamespaces(proposal)).flatMap(
+        (namespace) => namespace.chains ?? [],
+      ),
+    [buildSupportedNamespaces, proposal],
+  );
+
   const handleClick = useCallback((account: string) => {
     setSelectedAccounts((value) => {
       if (value.includes(account)) {
@@ -534,6 +542,7 @@ export function useProposal(
     handleClick,
     accounts: accounts.data,
     selectedAccounts,
+    approvedChains,
     addNewAccount,
     addNewAccounts,
     navigateToHome,

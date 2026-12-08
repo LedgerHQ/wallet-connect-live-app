@@ -35,6 +35,7 @@ vi.mock("@/hooks/useProposal/useProposal", () => ({
     rejectSessionAuthenticate: vi.fn(),
     accounts: [],
     selectedAccounts: ["eth-1"],
+    approvedChains: ["eip155:1"],
     addNewAccounts: vi.fn(),
     navigateToHome: vi.fn(),
   }),

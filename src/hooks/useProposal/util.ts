@@ -1,13 +1,8 @@
-import {
-  COSMOS_CHAINS,
-  SUI_CHAINS,
-  SUPPORTED_NETWORK,
-} from "@/data/network.config";
+import { SUPPORTED_NETWORK } from "@/data/network.config";
 import {
   getCurrencyByChainId,
   getDisplayName,
   getNamespace,
-  isCosmosSupportEnabled,
   isRippleChain,
   isSolanaChain,
   isSolanaSupportEnabled,
@@ -144,27 +139,4 @@ export const formatAccountsByChain = (
   );
 
   return mappedAccountsByChains;
-};
-
-export const getApprovedNetworks = (
-  accountsByChain: AccountsInChain[],
-  selectedAccounts: string[],
-  walletCapabilities: string[],
-) => {
-  const isSelected = (entry: AccountsInChain) =>
-    entry.accounts.some((account) => selectedAccounts.includes(account.id));
-  const isSui = (entry: AccountsInChain) => entry.chain in SUI_CHAINS;
-  const isCosmos = (entry: AccountsInChain) => entry.chain in COSMOS_CHAINS;
-  const cosmosEnabled = isCosmosSupportEnabled(walletCapabilities);
-  const suiSelected = accountsByChain.some(
-    (entry) => isSui(entry) && isSelected(entry),
-  );
-
-  return accountsByChain
-    .filter((entry) => {
-      if (isCosmos(entry)) return cosmosEnabled && isSelected(entry);
-      if (isSui(entry)) return suiSelected;
-      return isSelected(entry);
-    })
-    .map((entry) => entry.chain);
 };

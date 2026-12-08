@@ -244,6 +244,32 @@ describe("useProposal", () => {
     expect(result.current.selectedAccounts).toEqual([]);
   });
 
+  it("exposes no approved chains when the built namespaces carry none", () => {
+    const { result } = renderHook(() => useProposal(sessionProposal), {
+      wrapper: createHookWrapper(store),
+    });
+
+    expect(result.current.approvedChains).toEqual([]);
+  });
+
+  it("exposes the chains of every built namespace as approved chains", () => {
+    buildSupportedNamespacesMock.mockReturnValue({
+      eip155: { chains: ["eip155:1"], accounts: [] },
+      sui: { chains: ["sui:mainnet", "sui:testnet"], accounts: [] },
+    });
+
+    const { result } = renderHook(() => useProposal(sessionProposal), {
+      wrapper: createHookWrapper(store),
+    });
+
+    expect(buildSupportedNamespacesMock).toHaveBeenCalledWith(sessionProposal);
+    expect(result.current.approvedChains).toEqual([
+      "eip155:1",
+      "sui:mainnet",
+      "sui:testnet",
+    ]);
+  });
+
   it("approves a session, emits BIP122 addresses, and navigates to the detail page", async () => {
     walletKitMock.approveSession.mockResolvedValue({
       topic: "topic-1",
