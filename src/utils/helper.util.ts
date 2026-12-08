@@ -226,8 +226,13 @@ export const isSolanaSupportEnabled = createSupportChecker(SOLANA_MIN_VERSIONS);
  * family accounts. An older host ignores `options.path` and signs with the current receive
  * address instead, so non-current addresses are rejected until the host supports it.
  * A wallet without an entry is treated as too old.
+ * The `-0` suffix also admits that version's pre-releases (`4.33.0-nightly.x`, `4.33.0-next.x`),
+ * which semver ranks below `4.33.0`.
  */
-export const BIP122_SIGN_MESSAGE_PATH_MIN_VERSIONS: Record<string, string> = {};
+export const BIP122_SIGN_MESSAGE_PATH_MIN_VERSIONS: Record<string, string> = {
+  "ledger-live-desktop": "4.33.0-0",
+  "ledger-live-mobile": "4.33.0-0",
+};
 
 /** Check if the wallet honors `options.path` in `message.sign` for BIP122 accounts */
 export const isBip122SignMessagePathSupported = createSupportChecker(
