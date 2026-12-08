@@ -73,7 +73,8 @@
     "wallet.userId",
     "wallet.info",
     "wallet.capabilities",
-    "custom.signature.cancel"
+    "custom.signature.cancel",
+    "custom.walletconnect.sessionApproved"
   ],
   "domains": ["http://", "https://"]
 }

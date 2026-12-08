@@ -2,7 +2,9 @@ import useAccounts, { queryKey as accountsQueryKey } from "@/hooks/useAccounts";
 import useAnalytics from "@/hooks/useAnalytics";
 import { walletAPIClientAtom } from "@/store/wallet-api.store";
 import {
+  getVerifyContextKey,
   showBackToBrowserModalAtom,
+  verifyContextByRequestAtom,
   walletKitAtom,
 } from "@/store/walletKit.store";
 import { AnalyticsPage } from "@/components/screens/sessionProposal/analyticsPages";
@@ -10,9 +12,13 @@ import { OneClickAuthPayload } from "@/types/types";
 import { fetchBip122Addresses } from "@/utils/bip122";
 import { getAccountWithAddressAndChainId } from "@/utils/generic";
 import { getErrorMessage, getSafeRedirectUrl } from "@/utils/helper.util";
+import {
+  buildSessionApprovedParams,
+  notifySessionApproved,
+} from "@/utils/sessionApproved";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ProposalTypes } from "@walletconnect/types";
+import { ProposalTypes, SessionTypes } from "@walletconnect/types";
 import {
   buildApprovedNamespaces,
   buildAuthObject,
@@ -119,6 +125,20 @@ export function useProposal(
     [analytics, dappProperties],
   );
 
+  const verifyContextByRequest = useAtomValue(verifyContextByRequestAtom);
+  const notifyHostOfSession = useCallback(
+    (session: SessionTypes.Struct) => {
+      const verifyContext = oneClickAuthPayload
+        ? oneClickAuthPayload.verifyContext
+        : verifyContextByRequest[getVerifyContextKey("proposal", proposal.id)];
+      void notifySessionApproved(
+        client,
+        buildSessionApprovedParams(session, verifyContext),
+      );
+    },
+    [client, oneClickAuthPayload, proposal.id, verifyContextByRequest],
+  );
+
   const trackSessionAuthenticated = useCallback(() => {
     analytics.track("session_authenticated", dappProperties);
   }, [analytics, dappProperties]);
@@ -147,6 +167,7 @@ export function useProposal(
       });
       stage = "approved";
       trackSessionEstablished(session.topic);
+      notifyHostOfSession(session);
       await queryClient.invalidateQueries({ queryKey: sessionsQueryKey });
       await queryClient.invalidateQueries({
         queryKey: pendingProposalsQueryKey,
@@ -222,6 +243,7 @@ export function useProposal(
     accounts.data,
     client,
     trackSessionEstablished,
+    notifyHostOfSession,
     trackSessionApproveFailed,
   ]);
 
@@ -298,6 +320,7 @@ export function useProposal(
 
       stage = "approved";
       trackSessionEstablished(session.topic);
+      notifyHostOfSession(session);
       await queryClient.invalidateQueries({ queryKey: sessionsQueryKey });
       await queryClient.prefetchQuery({
         queryKey: sessionsQueryKey,
@@ -344,6 +367,7 @@ export function useProposal(
     accounts.data,
     client.message,
     trackSessionEstablished,
+    notifyHostOfSession,
     trackSessionAuthenticated,
     trackSessionApproveFailed,
   ]);
