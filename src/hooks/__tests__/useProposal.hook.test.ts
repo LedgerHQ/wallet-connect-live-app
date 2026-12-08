@@ -27,6 +27,8 @@ vi.mock("@/store/walletKit.store", async () => {
     loadingAtom: atom(false),
     showBackToBrowserModalAtom: atom(false),
     verifyContextByTopicAtom: atom({}),
+    verifyContextByRequestAtom: atom({}),
+    getVerifyContextKey: (type: string, id: number) => `${type}:${id}`,
     oneClickAuthPayloadAtom: atom(undefined),
   };
 });
@@ -104,6 +106,7 @@ vi.mock("@tanstack/react-router", async () => {
 import {
   walletKitAtom,
   showBackToBrowserModalAtom,
+  verifyContextByRequestAtom,
 } from "@/store/walletKit.store";
 import { walletAPIClientAtom } from "@/store/wallet-api.store";
 
@@ -142,6 +145,7 @@ describe("useProposal", () => {
   const clientMock = {
     message: { sign: vi.fn() },
     account: { request: vi.fn() },
+    request: vi.fn(),
   };
 
   const walletKitMock = {
@@ -216,6 +220,7 @@ describe("useProposal", () => {
     walletKitMock.formatAuthMessage.mockReturnValue("message-to-sign");
     clientMock.message.sign.mockResolvedValue(Buffer.from("signature"));
     clientMock.account.request.mockResolvedValue(account);
+    clientMock.request.mockResolvedValue(undefined);
     mockedFetchBip122Addresses.mockResolvedValue([{ address: "bc1qpayment" }]);
     mockedPopulateAuthPayload.mockReturnValue({ aud: "audience" } as never);
     mockedBuildAuthObject.mockReturnValue({ iss: "eip155:1:0x111" } as never);
@@ -790,6 +795,123 @@ describe("useProposal", () => {
           reason: { code: 5000, message: "USER_REJECTED_METHODS" },
         });
       });
+    });
+  });
+
+  describe("session approved notification", () => {
+    const hyperliquidPeer = {
+      metadata: {
+        name: "Hyperliquid",
+        url: "https://app.hyperliquid.xyz",
+      },
+    };
+
+    it("sends the dApp and the proposal verify verdict to Ledger Wallet", async () => {
+      walletKitMock.approveSession.mockResolvedValue({
+        topic: "topic-1",
+        namespaces: {},
+        peer: hyperliquidPeer,
+      });
+      store.set(verifyContextByRequestAtom as never, {
+        [`proposal:${sessionProposal.id}`]: {
+          verified: {
+            origin: "https://app.hyperliquid.xyz",
+            validation: "VALID",
+            verifyUrl: "https://verify.walletconnect.org",
+          },
+        },
+      });
+
+      const { result } = renderHook(() => useProposal(sessionProposal), {
+        wrapper: createHookWrapper(store),
+      });
+
+      await act(async () => {
+        await result.current.approveSession();
+      });
+
+      expect(clientMock.request).toHaveBeenCalledWith(
+        "custom.walletconnect.sessionApproved",
+        {
+          topic: "topic-1",
+          name: "Hyperliquid",
+          url: "https://app.hyperliquid.xyz",
+          verifiedOrigin: "https://app.hyperliquid.xyz",
+          validation: "VALID",
+          isScam: false,
+        },
+      );
+    });
+
+    it("sends the one-click auth verify verdict to Ledger Wallet", async () => {
+      walletKitMock.approveSessionAuthenticate.mockResolvedValue({
+        session: { topic: "topic-1", peer: hyperliquidPeer },
+      });
+      const oneClickAuthPayload = {
+        id: 42,
+        topic: "auth-topic",
+        verifyContext: {
+          verified: {
+            origin: "https://app.hyperliquid.xyz",
+            validation: "UNKNOWN",
+            isScam: true,
+          },
+        },
+        params: { authPayload: { chains: ["eip155:1"] } },
+      } as never;
+
+      const { result } = renderHook(
+        () => useProposal(sessionProposal, oneClickAuthPayload),
+        { wrapper: createHookWrapper(store) },
+      );
+
+      await act(async () => {
+        await result.current.approveSessionAuthenticate();
+      });
+
+      expect(clientMock.request).toHaveBeenCalledWith(
+        "custom.walletconnect.sessionApproved",
+        expect.objectContaining({
+          topic: "topic-1",
+          verifiedOrigin: "https://app.hyperliquid.xyz",
+          validation: "UNKNOWN",
+          isScam: true,
+        }),
+      );
+    });
+
+    it("still completes the connection when Ledger Wallet does not handle the request", async () => {
+      clientMock.request.mockRejectedValue(new Error("Method not found"));
+
+      const { result } = renderHook(() => useProposal(sessionProposal), {
+        wrapper: createHookWrapper(store),
+      });
+
+      await act(async () => {
+        await result.current.approveSession();
+      });
+
+      expect(navigateMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: "/detail/$topic",
+          params: { topic: "topic-1" },
+        }),
+      );
+      expect(enqueueSnackbar).not.toHaveBeenCalled();
+    });
+
+    it("does not notify Ledger Wallet when the approval fails", async () => {
+      walletKitMock.approveSession.mockRejectedValue(new Error("boom"));
+
+      const { result } = renderHook(() => useProposal(sessionProposal), {
+        wrapper: createHookWrapper(store),
+      });
+
+      await act(async () => {
+        await result.current.approveSession();
+      });
+
+      expect(clientMock.request).not.toHaveBeenCalled();
     });
   });
 
