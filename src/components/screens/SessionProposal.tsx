@@ -5,7 +5,11 @@ import { InfoSessionProposal } from "@/components/screens/sessionProposal/InfoSe
 import useAnalytics from "@/hooks/useAnalytics";
 import { useFlowProperties } from "@/hooks/useFlowProperties";
 import { useProposal } from "@/hooks/useProposal/useProposal";
-import { formatAccountsByChain, sortChains } from "@/hooks/useProposal/util";
+import {
+  formatAccountsByChain,
+  getApprovedNetworks,
+  sortChains,
+} from "@/hooks/useProposal/util";
 import useVerification from "@/hooks/useVerification";
 import {
   walletCapabilitiesAtom,
@@ -94,15 +98,13 @@ export default function SessionProposal({
   const trackedApprovedNetworks = useMemo(
     () =>
       getTrackedNetworks(
-        accountsByChain
-          .filter((entry) =>
-            entry.accounts.some((account) =>
-              selectedAccounts.includes(account.id),
-            ),
-          )
-          .map((entry) => entry.chain),
+        getApprovedNetworks(
+          accountsByChain,
+          selectedAccounts,
+          walletCapabilites,
+        ),
       ),
-    [accountsByChain, selectedAccounts],
+    [accountsByChain, selectedAccounts, walletCapabilites],
   );
 
   useEffect(() => {

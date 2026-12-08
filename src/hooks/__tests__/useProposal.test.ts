@@ -1,7 +1,9 @@
 import sessionProposal from "@/data/mocks/sessionProposal.example.json";
 import sessionProposalNotSupported from "@/data/mocks/sessionProposalNotSupported.example.json";
 import {
+  AccountsInChain,
   formatAccountsByChain,
+  getApprovedNetworks,
   getChains,
   sortAlphabetic,
   sortChains,
@@ -607,5 +609,88 @@ describe("sortChains", () => {
         displayName: "Polygon",
       },
     ]);
+  });
+});
+
+describe("getApprovedNetworks", () => {
+  const entry = (chain: string, accountIds: string[]): AccountsInChain => ({
+    chain,
+    displayName: chain,
+    isSupported: true,
+    isRequired: false,
+    accounts: accountIds.map((id) => ({ ...ACCOUNT_MOCK, id })),
+  });
+  const cosmosCapabilities = ["transaction.signRaw", "account.getPublicKey"];
+
+  it("returns the chains having a selected account", () => {
+    expect(
+      getApprovedNetworks(
+        [entry("ethereum", ["eth-1"]), entry("polygon", ["poly-1"])],
+        ["eth-1"],
+        [],
+      ),
+    ).toEqual(["ethereum"]);
+  });
+
+  it("returns nothing when no account is selected", () => {
+    expect(getApprovedNetworks([entry("ethereum", ["eth-1"])], [], [])).toEqual(
+      [],
+    );
+  });
+
+  it("returns a chain without account only when it has none selected", () => {
+    expect(getApprovedNetworks([entry("eip155:324", [])], ["x"], [])).toEqual(
+      [],
+    );
+  });
+
+  it("reports a selected Babylon account when cosmos is supported", () => {
+    expect(
+      getApprovedNetworks(
+        [entry("babylon", ["bbn-1"])],
+        ["bbn-1"],
+        cosmosCapabilities,
+      ),
+    ).toEqual(["babylon"]);
+  });
+
+  it("ignores a selected Babylon account when cosmos is not supported", () => {
+    expect(
+      getApprovedNetworks([entry("babylon", ["bbn-1"])], ["bbn-1"], []),
+    ).toEqual([]);
+  });
+
+  it("ignores an unselected Babylon account when cosmos is supported", () => {
+    expect(
+      getApprovedNetworks(
+        [entry("babylon", ["bbn-1"])],
+        [],
+        cosmosCapabilities,
+      ),
+    ).toEqual([]);
+  });
+
+  it("approves every requested Sui chain when one Sui account is selected", () => {
+    expect(
+      getApprovedNetworks(
+        [
+          entry("ethereum", ["eth-1"]),
+          entry("sui", ["sui-1"]),
+          entry("sui_testnet", []),
+        ],
+        ["sui-1"],
+        [],
+      ),
+    ).toEqual(["sui", "sui_testnet"]);
+  });
+
+  it("does not report Sui chains when no Sui account is selected", () => {
+    expect(
+      getApprovedNetworks(
+        [entry("ethereum", ["eth-1"]), entry("sui", ["sui-1"])],
+        ["eth-1"],
+        [],
+      ),
+    ).toEqual(["ethereum"]);
   });
 });
