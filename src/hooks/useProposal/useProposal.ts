@@ -1,5 +1,9 @@
 import useAccounts, { queryKey as accountsQueryKey } from "@/hooks/useAccounts";
 import useAnalytics from "@/hooks/useAnalytics";
+import {
+  extractBip122SessionAccounts,
+  recordBip122SessionAccountsAtom,
+} from "@/store/bip122SessionAccounts.store";
 import { walletAPIClientAtom } from "@/store/wallet-api.store";
 import {
   showBackToBrowserModalAtom,
@@ -45,6 +49,9 @@ export function useProposal(
   const walletKit = useAtomValue(walletKitAtom);
   const analytics = useAnalytics();
   const addAppToLastConnectionApps = useSetAtom(sortedRecentConnectionAppsAtom);
+  const recordBip122SessionAccounts = useSetAtom(
+    recordBip122SessionAccountsAtom,
+  );
   const [selectedAccounts, setSelectedAccounts] = useState<string[]>([]);
   const { buildEip155Namespace, buildSupportedNamespaces } =
     useSupportedNamespaces(proposal, selectedAccounts);
@@ -146,6 +153,16 @@ export function useProposal(
         namespaces: approvedNs,
       });
       stage = "approved";
+      if (session.namespaces.bip122?.accounts.length) {
+        recordBip122SessionAccounts({
+          topic: session.topic,
+          accountsByChain: extractBip122SessionAccounts(
+            session.namespaces.bip122.accounts,
+            accounts.data,
+          ),
+          activeTopics: walletKit.engine?.signClient?.session?.keys,
+        });
+      }
       trackSessionEstablished(session.topic);
       await queryClient.invalidateQueries({ queryKey: sessionsQueryKey });
       await queryClient.invalidateQueries({
@@ -221,6 +238,7 @@ export function useProposal(
     navigate,
     accounts.data,
     client,
+    recordBip122SessionAccounts,
     trackSessionEstablished,
     trackSessionApproveFailed,
   ]);

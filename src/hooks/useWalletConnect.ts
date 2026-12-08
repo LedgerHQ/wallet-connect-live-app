@@ -1,4 +1,9 @@
 import {
+  bip122SessionAccountsAtom,
+  recordBip122SessionAccountsAtom,
+  removeBip122SessionAccountsAtom,
+} from "@/store/bip122SessionAccounts.store";
+import {
   walletAPIClientAtom,
   walletCapabilitiesAtom,
   walletInfoAtom,
@@ -14,6 +19,7 @@ import {
   walletKitAtom,
 } from "@/store/walletKit.store";
 import { OneClickAuthPayload } from "@/types/types";
+import { resolveApprovedBip122Accounts } from "@/utils/bip122";
 import {
   getErrorMessage,
   getSafeRedirectUrl,
@@ -35,7 +41,7 @@ import { WalletKitTypes } from "@reown/walletkit";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ProposalTypes, SignClientTypes } from "@walletconnect/types";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import { enqueueSnackbar } from "notistack";
 import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -125,6 +131,13 @@ export default function useWalletConnect() {
 
   const navigate = useNavigate({ from: "/" });
   const walletKit = useAtomValue(walletKitAtom);
+  const jotaiStore = useStore();
+  const recordBip122SessionAccounts = useSetAtom(
+    recordBip122SessionAccountsAtom,
+  );
+  const removeBip122SessionAccounts = useSetAtom(
+    removeBip122SessionAccountsAtom,
+  );
 
   const queryClient = useQueryClient();
 
@@ -283,13 +296,45 @@ export default function useWalletConnect() {
             );
           } else if (isBIP122Chain(chainId, request)) {
             const session = walletKit.engine.signClient.session.get(topic);
-            const bip122Accounts = session?.namespaces.bip122?.accounts ?? [];
-            const sessionAddress = bip122Accounts
-              .find((a) => a.startsWith(chainId + ":"))
-              ?.split(":")[2];
+            const bip122ChainAddresses = (
+              session?.namespaces.bip122?.accounts ?? []
+            )
+              .filter((a) => a.startsWith(chainId + ":"))
+              .map((a) => a.slice(chainId.length + 1));
+            const sessionAddress = bip122ChainAddresses[0];
+            const storedByTopic = jotaiStore.get(bip122SessionAccountsAtom)[
+              topic
+            ];
+            const storedAccountIdsByAddress = storedByTopic?.[chainId];
+            const {
+              approvedAccounts,
+              approvedAccountByAddress,
+              discoveredAccountIdsByAddress,
+            } = await resolveApprovedBip122Accounts(
+              accounts.data,
+              chainId,
+              bip122ChainAddresses,
+              storedAccountIdsByAddress,
+              requestClient,
+            );
+
+            if (Object.keys(discoveredAccountIdsByAddress).length > 0) {
+              recordBip122SessionAccounts({
+                topic,
+                accountsByChain: {
+                  ...storedByTopic,
+                  [chainId]: {
+                    ...storedAccountIdsByAddress,
+                    ...discoveredAccountIdsByAddress,
+                  },
+                },
+                activeTopics: walletKit.engine?.signClient?.session?.keys,
+              });
+            }
 
             await handleBIP122Request(request, topic, id, chainId, {
-              accounts: accounts.data,
+              accounts: approvedAccounts,
+              approvedAccountByAddress,
               client: requestClient,
               walletkit: analyticsWalletKit,
               walletCapabilities,
@@ -449,6 +494,8 @@ export default function useWalletConnect() {
       accounts.data,
       client,
       walletKit,
+      jotaiStore,
+      recordBip122SessionAccounts,
       queryClient,
       t,
       setLoading,
@@ -460,6 +507,7 @@ export default function useWalletConnect() {
   const onSessionDeleted = useCallback(
     ({ topic }: SignClientTypes.EventArguments["session_delete"]) => {
       deletedTopicsRef.current.add(topic);
+      removeBip122SessionAccounts(topic);
       disconnectSessionRequestAnalytics(topic);
       // A sign request of the dApp may still wait for the user in Ledger Wallet. Once it is
       // cancelled, the queued request of another dApp can be handled.
@@ -468,7 +516,13 @@ export default function useWalletConnect() {
       );
       void queryClient.invalidateQueries({ queryKey: sessionsQueryKey });
     },
-    [client, queryClient, walletKit, disconnectSessionRequestAnalytics],
+    [
+      client,
+      queryClient,
+      walletKit,
+      disconnectSessionRequestAnalytics,
+      removeBip122SessionAccounts,
+    ],
   );
 
   const onSessionRequestExpire = useCallback(

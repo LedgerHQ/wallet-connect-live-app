@@ -8,11 +8,15 @@ import {
   bip122SignMessageSchema,
   bip122SignPsbtSchema,
 } from "@/data/methods/BIP122.methods";
-import { fetchBip122Addresses } from "@/utils/bip122";
+import {
+  fetchBip122Addresses,
+  findBip122Account,
+  findBip122MessageSigner,
+} from "@/utils/bip122";
 import { btcTransactionSchema, convertBtcToLiveTX } from "@/utils/converters";
 import { selectDeviceApp } from "@/utils/derivedApps";
-import { getAccountWithAddressAndChainId } from "@/utils/generic";
 import {
+  isBip122SignMessagePathSupported,
   isDerivedAppPsbtSupportEnabled,
   isPSBTSupportEnabled,
 } from "@/utils/helper.util";
@@ -44,6 +48,7 @@ export async function handleBIP122Request(
   chainId: string,
   context: {
     accounts: Account[];
+    approvedAccountByAddress?: ReadonlyMap<string, Account>;
     client: WalletAPIClient;
     walletkit: IWalletKit;
     walletCapabilities?: string[];
@@ -53,6 +58,7 @@ export async function handleBIP122Request(
 ) {
   const {
     accounts,
+    approvedAccountByAddress,
     client,
     walletkit,
     walletCapabilities = [],
@@ -64,11 +70,7 @@ export async function handleBIP122Request(
     case BIP122_SIGNING_METHODS.BIP122_SIGN_MESSAGE_LEGACY: {
       const params = bip122SignMessageLegacySchema.parse(request.params);
 
-      const accountSign = getAccountWithAddressAndChainId(
-        accounts,
-        params.address,
-        chainId,
-      );
+      const accountSign = findBip122Account(accounts, params.address, chainId);
       if (accountSign) {
         try {
           const message = params.message;
@@ -95,26 +97,37 @@ export async function handleBIP122Request(
           }
         }
       } else {
-        await rejectRequest(walletkit, topic, id, Errors.userDecline);
+        await rejectRequest(
+          walletkit,
+          topic,
+          id,
+          Errors.unsupportedAccounts,
+          5103,
+        );
       }
       break;
     }
     case BIP122_SIGNING_METHODS.BIP122_SIGN_MESSAGE: {
       const params = bip122SignMessageSchema.parse(request.params);
-      const accountSign = getAccountWithAddressAndChainId(
+      const signer = await findBip122MessageSigner(
         accounts,
+        client,
         params.address ?? params.account,
+        params.account,
         chainId,
+        Boolean(walletInfo && isBip122SignMessagePathSupported(walletInfo)),
+        approvedAccountByAddress,
       );
-      if (accountSign) {
+      if (signer) {
         try {
           const message = params.message;
           const signedMessage = await client.message.sign(
-            accountSign.id,
+            signer.account.id,
             Buffer.from(message),
+            signer.path ? { path: signer.path } : undefined,
           );
           const result: BIP122_RESPONSES[typeof request.method] = {
-            address: accountSign.address,
+            address: signer.address,
             signature: formatMessage(signedMessage).replace("0x", ""),
           };
 
@@ -134,16 +147,23 @@ export async function handleBIP122Request(
           }
         }
       } else {
-        await rejectRequest(walletkit, topic, id, Errors.userDecline);
+        await rejectRequest(
+          walletkit,
+          topic,
+          id,
+          Errors.unsupportedAccounts,
+          5103,
+        );
       }
       break;
     }
     case BIP122_SIGNING_METHODS.BIP122_SEND_TRANSFERT: {
       const btcTx = btcTransactionSchema.parse(request.params);
-      const accountTX = getAccountWithAddressAndChainId(
+      const accountTX = findBip122Account(
         accounts,
         btcTx.account,
         chainId,
+        approvedAccountByAddress,
       );
       if (accountTX) {
         try {
@@ -191,10 +211,11 @@ export async function handleBIP122Request(
         );
       }
 
-      const account = getAccountWithAddressAndChainId(
+      const account = findBip122Account(
         accounts,
         params.account,
         chainId,
+        approvedAccountByAddress,
       );
 
       if (!account) {
@@ -297,7 +318,12 @@ export async function handleBIP122Request(
       const selectedAddress = params?.account ?? sessionAddress;
 
       const account = selectedAddress
-        ? getAccountWithAddressAndChainId(accounts, selectedAddress, chainId)
+        ? findBip122Account(
+            accounts,
+            selectedAddress,
+            chainId,
+            approvedAccountByAddress,
+          )
         : undefined;
 
       const intentions = params?.intentions;

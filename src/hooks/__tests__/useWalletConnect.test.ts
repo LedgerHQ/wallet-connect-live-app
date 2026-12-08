@@ -1,6 +1,7 @@
 import { createHookWrapper, type TestStore } from "@/tests/hook-test.utils";
 import { renderHook, waitFor } from "@/tests/test.utils";
 import { SUI_MIN_VERSIONS } from "@/utils/helper.util";
+import { bip122SessionAccountsAtom } from "@/store/bip122SessionAccounts.store";
 import { connectionEntriesAtom } from "@/store/connectionEntry.store";
 import { createStore } from "jotai";
 import { enqueueSnackbar } from "notistack";
@@ -266,6 +267,7 @@ describe("useWalletConnect", () => {
     store.set(loadingAtom as never, false);
     store.set(showBackToBrowserModalAtom as never, false);
     store.set(verifyContextByRequestAtom, {});
+    store.set(bip122SessionAccountsAtom, {});
     store.set(oneClickAuthPayloadAtom as never, undefined);
 
     mockedUseNavigate.mockReturnValue(navigateMock);
@@ -424,6 +426,199 @@ describe("useWalletConnect", () => {
       });
     },
   );
+
+  it("filters bip122 accounts to those approved for the session and chain", async () => {
+    const approvedBtc = {
+      id: "btc-1",
+      address: "bc1qbtc",
+      currency: "bitcoin",
+    };
+    const unapprovedBtc = {
+      id: "btc-2",
+      address: "bc1qother",
+      currency: "bitcoin",
+    };
+    const approvedOtherChain = {
+      id: "ltc-1",
+      address: "ltc1qltc",
+      currency: "litecoin",
+    };
+    mockedUseAccounts.mockReturnValue({
+      data: [approvedBtc, unapprovedBtc, approvedOtherChain],
+    } as ReturnType<typeof useAccounts>);
+    walletKitMock.engine.signClient.session.get.mockReturnValue({
+      ...sessionRecord,
+      namespaces: {
+        bip122: {
+          accounts: [
+            "bip122:000000000019d6689c085ae165831e93:bc1qbtc",
+            "bip122:12a765e31ffd4059bada1e25190f6e98:ltc1qltc",
+          ],
+        },
+      },
+    } as never);
+    mountHook();
+
+    walletKitListeners.get("session_request")?.({
+      topic: "topic-1",
+      id: 1,
+      params: {
+        chainId: "bip122:000000000019d6689c085ae165831e93",
+        request: {
+          method: "signMessage",
+          params: { account: "bc1qother", message: "hello" },
+        },
+      },
+      verifyContext: {},
+    });
+
+    await waitFor(() => {
+      expect(mockedHandleBIP122Request).toHaveBeenCalledWith(
+        expect.anything(),
+        "topic-1",
+        1,
+        "bip122:000000000019d6689c085ae165831e93",
+        expect.objectContaining({
+          accounts: [approvedBtc],
+          sessionAddress: "bc1qbtc",
+        }),
+      );
+    });
+  });
+
+  it("keeps an approved bip122 account scoped by account ID after its receive address rotates", async () => {
+    const rotatedApprovedBtc = {
+      id: "btc-1",
+      address: "bc1qrotated",
+      currency: "bitcoin",
+    };
+    const unapprovedBtc = {
+      id: "btc-2",
+      address: "bc1qother",
+      currency: "bitcoin",
+    };
+    mockedUseAccounts.mockReturnValue({
+      data: [rotatedApprovedBtc, unapprovedBtc],
+    } as ReturnType<typeof useAccounts>);
+    store.set(bip122SessionAccountsAtom, {
+      "topic-1": {
+        "bip122:000000000019d6689c085ae165831e93": {
+          bc1qbtc: "btc-1",
+        },
+      },
+    });
+    mountHook();
+
+    walletKitListeners.get("session_request")?.({
+      topic: "topic-1",
+      id: 1,
+      params: {
+        chainId: "bip122:000000000019d6689c085ae165831e93",
+        request: {
+          method: "signMessage",
+          params: { account: "bc1qbtc", message: "hello" },
+        },
+      },
+      verifyContext: {},
+    });
+
+    await waitFor(() => {
+      expect(mockedHandleBIP122Request).toHaveBeenCalledWith(
+        expect.anything(),
+        "topic-1",
+        1,
+        "bip122:000000000019d6689c085ae165831e93",
+        expect.objectContaining({
+          accounts: [rotatedApprovedBtc],
+          approvedAccountByAddress: new Map([["bc1qbtc", rotatedApprovedBtc]]),
+          sessionAddress: "bc1qbtc",
+        }),
+      );
+    });
+  });
+
+  it("resolves a rotated pre-existing bip122 session via getAddresses and caches its account ID", async () => {
+    const rotatedApprovedBtc = {
+      id: "btc-1",
+      address: "bc1qrotated",
+      currency: "bitcoin",
+    };
+    const unapprovedBtc = {
+      id: "btc-2",
+      address: "bc1qother",
+      currency: "bitcoin",
+    };
+    const getAddresses = vi.fn((accountId: string) =>
+      Promise.resolve(
+        accountId === "btc-1"
+          ? [{ address: "bc1qbtc" }, { address: "bc1qrotated" }]
+          : [{ address: "bc1qother" }],
+      ),
+    );
+    store.set(walletAPIClientAtom as never, {
+      bitcoin: { getAddresses },
+    });
+    mockedUseAccounts.mockReturnValue({
+      data: [rotatedApprovedBtc, unapprovedBtc],
+    } as ReturnType<typeof useAccounts>);
+    mountHook();
+
+    walletKitListeners.get("session_request")?.({
+      topic: "topic-1",
+      id: 1,
+      params: {
+        chainId: "bip122:000000000019d6689c085ae165831e93",
+        request: {
+          method: "signMessage",
+          params: { account: "bc1qbtc", message: "hello" },
+        },
+      },
+      verifyContext: {},
+    });
+
+    await waitFor(() => {
+      expect(mockedHandleBIP122Request).toHaveBeenCalledWith(
+        expect.anything(),
+        "topic-1",
+        1,
+        "bip122:000000000019d6689c085ae165831e93",
+        expect.objectContaining({
+          accounts: [rotatedApprovedBtc],
+          approvedAccountByAddress: new Map([["bc1qbtc", rotatedApprovedBtc]]),
+          sessionAddress: "bc1qbtc",
+        }),
+      );
+    });
+    expect(store.get(bip122SessionAccountsAtom)).toEqual({
+      "topic-1": {
+        "bip122:000000000019d6689c085ae165831e93": {
+          bc1qbtc: "btc-1",
+        },
+      },
+    });
+  });
+
+  it("clears persisted bip122 session accounts when a session is deleted", async () => {
+    store.set(bip122SessionAccountsAtom, {
+      "topic-1": {
+        "bip122:000000000019d6689c085ae165831e93": { bc1qbtc: "btc-1" },
+      },
+      "topic-2": {
+        "bip122:000000000019d6689c085ae165831e93": { bc1qother: "btc-2" },
+      },
+    });
+    mountHook();
+
+    walletKitListeners.get("session_delete")?.({ id: 1, topic: "topic-1" });
+
+    await waitFor(() => {
+      expect(store.get(bip122SessionAccountsAtom)).toEqual({
+        "topic-2": {
+          "bip122:000000000019d6689c085ae165831e93": { bc1qother: "btc-2" },
+        },
+      });
+    });
+  });
 
   it.each([
     { name: "canonical", chainId: "tezos:NetXdQprcVkpaWU" },

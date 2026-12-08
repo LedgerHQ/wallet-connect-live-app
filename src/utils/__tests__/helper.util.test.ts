@@ -1,6 +1,7 @@
 import { SUPPORTED_NETWORK } from "@/data/network.config";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  BIP122_SIGN_MESSAGE_PATH_MIN_VERSIONS,
   DERIVED_APP_PSBT_MIN_VERSIONS,
   formatUrl,
   getColor,
@@ -11,6 +12,7 @@ import {
   getSafeRedirectUrl,
   getTicker,
   getTrackedNetworks,
+  isBip122SignMessagePathSupported,
   isCosmosChain,
   isCosmosSupportEnabled,
   isDerivedAppPsbtSupportEnabled,
@@ -347,6 +349,68 @@ describe("isDerivedAppPsbtSupportEnabled", () => {
     expect(
       isDerivedAppPsbtSupportEnabled(
         createWalletInfo("ledger-live-desktop", "4.27.1"),
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("isBip122SignMessagePathSupported", () => {
+  const shippedMinVersions = { ...BIP122_SIGN_MESSAGE_PATH_MIN_VERSIONS };
+
+  afterEach(() => {
+    for (const name of Object.keys(BIP122_SIGN_MESSAGE_PATH_MIN_VERSIONS)) {
+      delete BIP122_SIGN_MESSAGE_PATH_MIN_VERSIONS[name];
+    }
+  });
+
+  it("should accept Ledger Wallet 4.33 pre-releases and reject 4.32", () => {
+    Object.assign(BIP122_SIGN_MESSAGE_PATH_MIN_VERSIONS, shippedMinVersions);
+
+    for (const name of ["ledger-live-desktop", "ledger-live-mobile"]) {
+      expect(
+        isBip122SignMessagePathSupported(
+          createWalletInfo(name, "4.33.0-nightly.20261209000000"),
+        ),
+      ).toBe(true);
+      expect(
+        isBip122SignMessagePathSupported(createWalletInfo(name, "4.33.0")),
+      ).toBe(true);
+      expect(
+        isBip122SignMessagePathSupported(createWalletInfo(name, "4.32.0")),
+      ).toBe(false);
+    }
+  });
+
+  it("should return false for a wallet with no minimum version", () => {
+    expect(
+      isBip122SignMessagePathSupported(
+        createWalletInfo("unknown-wallet", "9.0.0"),
+      ),
+    ).toBe(false);
+  });
+
+  it("should return true from the minimum version of each wallet", () => {
+    BIP122_SIGN_MESSAGE_PATH_MIN_VERSIONS["ledger-live-desktop"] = "4.33.0-0";
+    BIP122_SIGN_MESSAGE_PATH_MIN_VERSIONS["ledger-live-mobile"] = "4.33.0-0";
+
+    expect(
+      isBip122SignMessagePathSupported(
+        createWalletInfo("ledger-live-desktop", "4.33.0-nightly.1"),
+      ),
+    ).toBe(true);
+    expect(
+      isBip122SignMessagePathSupported(
+        createWalletInfo("ledger-live-mobile", "4.33.0"),
+      ),
+    ).toBe(true);
+  });
+
+  it("should return false below the minimum version", () => {
+    BIP122_SIGN_MESSAGE_PATH_MIN_VERSIONS["ledger-live-desktop"] = "4.33.0-0";
+
+    expect(
+      isBip122SignMessagePathSupported(
+        createWalletInfo("ledger-live-desktop", "4.32.9"),
       ),
     ).toBe(false);
   });

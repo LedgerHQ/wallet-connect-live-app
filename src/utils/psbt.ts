@@ -1,3 +1,7 @@
+import {
+  bip122AddressesMatch,
+  normalizeBip122Address,
+} from "@/utils/bip122";
 import type { Account, WalletAPIClient } from "@ledgerhq/wallet-api-client";
 import { PsbtV2 } from "@ledgerhq/psbtv2";
 import { initEccLib, networks, payments, Transaction } from "bitcoinjs-lib";
@@ -112,38 +116,10 @@ export function decodePsbt(psbtBase64: string): PsbtV2 {
 }
 
 /**
- * Known Bech32/Bech32m human-readable part prefixes (HRP + "1" separator)
- * for the networks this module supports.  Bech32 addresses are
- * case-insensitive (BIP 173/350); Base58Check addresses are not.
- */
-const BECH32_PREFIXES = ["bc1", "tb1", "bcrt1", "ltc1", "tltc1"];
-
-function isBech32Address(address: string): boolean {
-  const lower = address.toLowerCase();
-  return BECH32_PREFIXES.some((prefix) => lower.startsWith(prefix));
-}
-
-/**
- * Normalise an address for storage / comparison.
- * Bech32/Bech32m → lowercase (canonical per BIP 173/350).
- * Base58Check    → unchanged (casing is significant).
- */
-function normalizeAddress(address: string): string {
-  return isBech32Address(address) ? address.toLowerCase() : address;
-}
-
-/**
- * Compare two addresses using encoding-aware normalisation.
- */
-function addressesMatch(addr1: string, addr2: string): boolean {
-  return normalizeAddress(addr1) === normalizeAddress(addr2);
-}
-
-/**
  * Build a Set of normalised addresses for constant-time membership checks.
  */
 function toNormalizedSet(addresses: string[]): Set<string> {
-  return new Set(addresses.map(normalizeAddress));
+  return new Set(addresses.map(normalizeBip122Address));
 }
 
 /**
@@ -153,7 +129,7 @@ function isAddressInAccount(
   address: string,
   accountAddressSet: Set<string>,
 ): boolean {
-  return accountAddressSet.has(normalizeAddress(address));
+  return accountAddressSet.has(normalizeBip122Address(address));
 }
 
 function resolvePaymentAddress(
@@ -335,12 +311,12 @@ export async function getAccountAddresses(
   try {
     const entries = await client.bitcoin.getAddresses(account.id, ["payment"]);
     if (entries.length > 0) {
-      return entries.map((entry) => normalizeAddress(entry.address));
+      return entries.map((entry) => normalizeBip122Address(entry.address));
     }
   } catch {
     // Fall back to the main account address when the API call is unavailable or fails
   }
-  return [normalizeAddress(account.address)];
+  return [normalizeBip122Address(account.address)];
 }
 
 /**
@@ -449,7 +425,7 @@ export function validateSignInputs(
     }
 
     // Check if the signInput address matches the actual input address
-    const addressMatches = addressesMatch(signInput.address, inputAddress);
+    const addressMatches = bip122AddressesMatch(signInput.address, inputAddress);
 
     // Also check if both addresses belong to the account
     const signInputInAccount = isAddressInAccount(

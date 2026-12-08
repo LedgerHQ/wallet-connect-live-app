@@ -15,6 +15,7 @@ import {
   buildAuthObject,
   populateAuthPayload,
 } from "@walletconnect/utils";
+import { bip122SessionAccountsAtom } from "@/store/bip122SessionAccounts.store";
 import { connectionEntriesAtom } from "@/store/connectionEntry.store";
 
 vi.mock("@/store/walletKit.store", async () => {
@@ -69,7 +70,8 @@ vi.mock("../useSupportedNamespaces", () => ({
   useSupportedNamespaces: vi.fn(),
 }));
 
-vi.mock("@/utils/bip122", () => ({
+vi.mock("@/utils/bip122", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/bip122")>()),
   fetchBip122Addresses: vi.fn(),
 }));
 
@@ -294,6 +296,13 @@ describe("useProposal", () => {
     expect(window.open).toHaveBeenCalledWith(
       "https://react-app.walletconnect.com/",
     );
+    expect(store.get(bip122SessionAccountsAtom)).toEqual({
+      "topic-1": {
+        "bip122:000000000019d6689c085ae165831e93": {
+          bc1qbtc: "btc-1",
+        },
+      },
+    });
   });
 
   it("emits BIP122 addresses only once per chain", async () => {
