@@ -1,5 +1,11 @@
 import useAccounts from "@/hooks/useAccounts";
 import useAnalytics from "@/hooks/useAnalytics";
+import {
+  bip122SessionAccountsAtom,
+  extractBip122SessionAccounts,
+  recordBip122SessionAccountsAtom,
+  removeBip122SessionAccountsAtom,
+} from "@/store/bip122SessionAccounts.store";
 import { walletAPIClientAtom } from "@/store/wallet-api.store";
 import {
   showBackToBrowserModalAtom,
@@ -34,6 +40,13 @@ export function useSessionDetails(session: SessionTypes.Struct) {
   const analytics = useAnalytics();
   const [mainAccount, setMainAccount] = useState<Account>();
   const setShowModal = useSetAtom(showBackToBrowserModalAtom);
+  const bip122SessionAccounts = useAtomValue(bip122SessionAccountsAtom);
+  const recordBip122SessionAccounts = useSetAtom(
+    recordBip122SessionAccountsAtom,
+  );
+  const removeBip122SessionAccounts = useSetAtom(
+    removeBip122SessionAccountsAtom,
+  );
   const [updating, setUpdating] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [selectedAccounts, setSelectedAccounts] = useState<string[]>([]);
@@ -104,6 +117,7 @@ export function useSessionDetails(session: SessionTypes.Struct) {
         },
       })
       .then(() => {
+        removeBip122SessionAccounts(session.topic);
         analytics.track("button_clicked", {
           button: "WC-Disconnect Session",
           page: "Wallet Connect Session Detail",
@@ -127,7 +141,14 @@ export function useSessionDetails(session: SessionTypes.Struct) {
           queryKey: sessionsQueryKey,
         });
       });
-  }, [analytics, navigateToHome, queryClient, session, walletKit]);
+  }, [
+    analytics,
+    navigateToHome,
+    queryClient,
+    removeBip122SessionAccounts,
+    session,
+    walletKit,
+  ]);
 
   const confirmEdition = useCallback(async () => {
     if (selectedAccounts.length === 0) {
@@ -174,6 +195,20 @@ export function useSessionDetails(session: SessionTypes.Struct) {
         namespaces,
       });
 
+      if (namespaces.bip122?.accounts.length) {
+        recordBip122SessionAccounts({
+          topic: session.topic,
+          accountsByChain: extractBip122SessionAccounts(
+            namespaces.bip122.accounts,
+            accounts.data,
+            bip122SessionAccounts[session.topic],
+          ),
+          activeTopics: walletKit.engine?.signClient?.session?.keys,
+        });
+      } else {
+        removeBip122SessionAccounts(session.topic);
+      }
+
       await queryClient.invalidateQueries({ queryKey: sessionsQueryKey });
       await queryClient.invalidateQueries({
         queryKey: pendingProposalsQueryKey,
@@ -214,6 +249,10 @@ export function useSessionDetails(session: SessionTypes.Struct) {
     session,
     mainAccount,
     walletKit,
+    accounts.data,
+    bip122SessionAccounts,
+    recordBip122SessionAccounts,
+    removeBip122SessionAccounts,
     queryClient,
     sessionsQueryFn,
     navigate,

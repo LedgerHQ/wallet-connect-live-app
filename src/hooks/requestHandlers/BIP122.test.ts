@@ -108,6 +108,7 @@ describe("handleBIP122Request — BIP122_SIGN_MESSAGE", () => {
       account?: string;
       address?: string;
       accounts?: Account[];
+      approvedAccountByAddress?: ReadonlyMap<string, Account>;
       withWalletInfo?: boolean;
       getAddressesImpl?: () => Promise<{ address: string; path?: string }[]>;
     } = {},
@@ -139,6 +140,9 @@ describe("handleBIP122Request — BIP122_SIGN_MESSAGE", () => {
       BTC_CHAIN_ID,
       {
         accounts: options.accounts ?? [makeAccount()],
+        ...(options.approvedAccountByAddress && {
+          approvedAccountByAddress: options.approvedAccountByAddress,
+        }),
         client,
         walletkit,
         ...(options.withWalletInfo !== false && { walletInfo }),
@@ -418,6 +422,40 @@ describe("handleBIP122Request — BIP122_SIGN_MESSAGE", () => {
       requestId,
       utils.Errors.unsupportedAccounts,
       5103,
+    );
+  });
+
+  it("resolves params.account through approvedAccountByAddress after receive address rotation", async () => {
+    const rotatedAccount = makeAccount({ address: testAddress! });
+    const approvedAccountByAddress = new Map([[olderAddress, rotatedAccount]]);
+
+    // Signing the rotated current receive address works without path or getAddresses
+    vi.mocked(isBip122SignMessagePathSupported).mockReturnValueOnce(false);
+    const currentRes = callSignMessage({
+      account: olderAddress,
+      address: testAddress!,
+      accounts: [rotatedAccount],
+      approvedAccountByAddress,
+    });
+    await currentRes.call;
+    expect(currentRes.getAddresses).not.toHaveBeenCalled();
+    expect(currentRes.sign).toHaveBeenCalledWith(
+      "bitcoin-account-id",
+      Buffer.from("hello"),
+      undefined,
+    );
+
+    // Signing the previously approved address uses its derivation path
+    const previousRes = callSignMessage({
+      account: olderAddress,
+      accounts: [rotatedAccount],
+      approvedAccountByAddress,
+    });
+    await previousRes.call;
+    expect(previousRes.sign).toHaveBeenCalledWith(
+      "bitcoin-account-id",
+      Buffer.from("hello"),
+      { path: olderPath },
     );
   });
 });

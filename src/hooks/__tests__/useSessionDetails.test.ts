@@ -1,3 +1,4 @@
+import { bip122SessionAccountsAtom } from "@/store/bip122SessionAccounts.store";
 import { createHookWrapper, type TestStore } from "@/tests/hook-test.utils";
 import { act, renderHook, waitFor } from "@/tests/test.utils";
 import { fetchBip122Addresses } from "@/utils/bip122";
@@ -48,7 +49,8 @@ vi.mock("../useSupportedNamespaces", () => ({
   useSupportedNamespaces: vi.fn(),
 }));
 
-vi.mock("@/utils/bip122", () => ({
+vi.mock("@/utils/bip122", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/bip122")>()),
   fetchBip122Addresses: vi.fn(),
 }));
 
@@ -311,6 +313,12 @@ describe("useSessionDetails", () => {
       optionalNamespaces: {},
     } as never;
 
+    store.set(bip122SessionAccountsAtom, {
+      "topic-1": {
+        "bip122:000000000019d6689c085ae165831e93": { bc1qbtc: "btc-1" },
+      },
+    });
+
     const { result } = renderHook(() => useSessionDetails(session), {
       wrapper: createHookWrapper(store),
     });
@@ -326,6 +334,7 @@ describe("useSessionDetails", () => {
         reason: { code: 3, message: "Disconnect Session" },
       });
     });
+    expect(store.get(bip122SessionAccountsAtom)).toEqual({});
 
     expect(analyticsTrackMock).toHaveBeenCalledWith("button_clicked", {
       button: "WC-Disconnect Session",

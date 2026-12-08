@@ -30,6 +30,107 @@ export function bip122AddressesMatch(addr1: string, addr2: string): boolean {
   return normalizeBip122Address(addr1) === normalizeBip122Address(addr2);
 }
 
+export function findBip122Account(
+  accounts: Account[],
+  address: string,
+  chainId: string,
+  approvedAccountByAddress?: ReadonlyMap<string, Account>,
+): Account | undefined {
+  const currency = getCurrencyByChainId(chainId);
+  const directMatch = accounts.find(
+    (a) => a.currency === currency && bip122AddressesMatch(a.address, address),
+  );
+  if (directMatch) {
+    return directMatch;
+  }
+
+  const mappedAccount = approvedAccountByAddress?.get(
+    normalizeBip122Address(address),
+  );
+  if (
+    mappedAccount &&
+    mappedAccount.currency === currency &&
+    accounts.some((a) => a.id === mappedAccount.id)
+  ) {
+    return mappedAccount;
+  }
+
+  return undefined;
+}
+
+export async function resolveApprovedBip122Accounts(
+  accounts: Account[],
+  chainId: string,
+  approvedAddresses: string[],
+  storedAccountIdsByAddress: Record<string, string> | undefined,
+  client: WalletAPIClient,
+): Promise<{
+  approvedAccounts: Account[];
+  approvedAccountByAddress: Map<string, Account>;
+  discoveredAccountIdsByAddress: Record<string, string>;
+}> {
+  const currency = getCurrencyByChainId(chainId);
+  const chainAccounts = accounts.filter((a) => a.currency === currency);
+  const accountsById = new Map(chainAccounts.map((a) => [a.id, a]));
+  const accountsByCurrentAddress = new Map(
+    chainAccounts.map((a) => [normalizeBip122Address(a.address), a]),
+  );
+
+  const approvedAccountByAddress = new Map<string, Account>();
+  const discoveredAccountIdsByAddress: Record<string, string> = {};
+  const unmatchedAddresses: string[] = [];
+
+  for (const rawAddress of approvedAddresses) {
+    const normalized = normalizeBip122Address(rawAddress);
+    if (approvedAccountByAddress.has(normalized)) {
+      continue;
+    }
+
+    const storedId = storedAccountIdsByAddress?.[normalized];
+    if (storedId) {
+      const account = accountsById.get(storedId);
+      if (account) {
+        approvedAccountByAddress.set(normalized, account);
+        continue;
+      }
+    }
+
+    const directAccount = accountsByCurrentAddress.get(normalized);
+    if (directAccount) {
+      approvedAccountByAddress.set(normalized, directAccount);
+      discoveredAccountIdsByAddress[normalized] = directAccount.id;
+      continue;
+    }
+
+    unmatchedAddresses.push(normalized);
+  }
+
+  if (unmatchedAddresses.length > 0) {
+    const remainingUnmatched = new Set(unmatchedAddresses);
+
+    for (const candidate of chainAccounts) {
+      if (remainingUnmatched.size === 0) {
+        break;
+      }
+      const entries = await fetchBip122Addresses(candidate, client);
+      for (const entry of entries) {
+        const normEntry = normalizeBip122Address(entry.address);
+        if (remainingUnmatched.has(normEntry)) {
+          approvedAccountByAddress.set(normEntry, candidate);
+          discoveredAccountIdsByAddress[normEntry] = candidate.id;
+          remainingUnmatched.delete(normEntry);
+        }
+      }
+    }
+  }
+
+  return {
+    approvedAccounts: Array.from(new Set(approvedAccountByAddress.values())),
+    approvedAccountByAddress,
+    discoveredAccountIdsByAddress,
+  };
+}
+
 export async function findBip122MessageSigner(
   accounts: Account[],
   client: WalletAPIClient,
@@ -37,12 +138,13 @@ export async function findBip122MessageSigner(
   sessionAccountAddress: string,
   chainId: string,
   isPathSupported: boolean,
+  approvedAccountByAddress?: ReadonlyMap<string, Account>,
 ): Promise<{ account: Account; address: string; path?: string } | undefined> {
-  const currency = getCurrencyByChainId(chainId);
-  const sessionAccount = accounts.find(
-    (a) =>
-      a.currency === currency &&
-      bip122AddressesMatch(a.address, sessionAccountAddress),
+  const sessionAccount = findBip122Account(
+    accounts,
+    sessionAccountAddress,
+    chainId,
+    approvedAccountByAddress,
   );
   if (!sessionAccount) {
     return undefined;
