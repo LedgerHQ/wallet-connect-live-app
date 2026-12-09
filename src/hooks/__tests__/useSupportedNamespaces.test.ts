@@ -777,4 +777,47 @@ describe("useSupportedNamespaces", () => {
 
     expect(result.current.buildSupportedNamespaces(proposal)).toEqual({});
   });
+
+  it("builds the namespaces of a required-only proposal whose optionalNamespaces defaulted to an empty object", () => {
+    const eth = makeAccount("eth-1", "ethereum", "0x111");
+
+    mockedUseAccounts.mockReturnValue({
+      data: [eth],
+    } as ReturnType<typeof useAccounts>);
+    mockedFormatAccountsByChain.mockReturnValue([
+      {
+        chain: "ethereum",
+        displayName: "Ethereum",
+        isSupported: true,
+        isRequired: true,
+        accounts: [eth],
+      },
+    ]);
+
+    const proposal = {
+      ...sessionProposal,
+      requiredNamespaces: {
+        eip155: {
+          methods: ["personal_sign"],
+          chains: ["eip155:1"],
+          events: ["accountsChanged"],
+        },
+      },
+      optionalNamespaces: {},
+    };
+
+    const { result } = renderHook(
+      () => useSupportedNamespaces(proposal, ["eth-1"]),
+      { wrapper: createHookWrapper(store) },
+    );
+
+    expect(result.current.buildSupportedNamespaces(proposal)).toEqual({
+      eip155: {
+        chains: ["eip155:1"],
+        methods: ["personal_sign"],
+        events: ["accountsChanged"],
+        accounts: ["eip155:1:0x111"],
+      },
+    });
+  });
 });

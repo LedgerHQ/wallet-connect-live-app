@@ -29,6 +29,7 @@ import {
 import {
   getNamespace,
   isCosmosSupportEnabled,
+  isLegacySolanaProposal,
   isSolanaSupportEnabled,
   isSuiSupportEnabled,
   isTezosSupportEnabled,
@@ -263,11 +264,10 @@ export function useSupportedNamespaces(
         ...Object.values(SOLANA_SIGNING_METHODS),
       ];
 
-      const isLegacy =
-        requiredNamespaces[SupportedNamespace.SOLANA]?.chains?.[0] ===
-          "solana:4sGjMW1sUnHzSxGspuhpqLDx6wiyjNtZ" ||
-        optionalNamespaces[SupportedNamespace.SOLANA]?.chains?.[0] ===
-          "solana:4sGjMW1sUnHzSxGspuhpqLDx6wiyjNtZ";
+      const isLegacy = isLegacySolanaProposal(
+        requiredNamespaces,
+        optionalNamespaces,
+      );
 
       const dataToSend = accountsByChain.reduce<
         { account: string; chain: string }[]

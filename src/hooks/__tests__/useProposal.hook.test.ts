@@ -244,6 +244,32 @@ describe("useProposal", () => {
     expect(result.current.selectedAccounts).toEqual([]);
   });
 
+  it("exposes no approved chains when the built namespaces carry none", () => {
+    const { result } = renderHook(() => useProposal(sessionProposal), {
+      wrapper: createHookWrapper(store),
+    });
+
+    expect(result.current.approvedChains).toEqual([]);
+  });
+
+  it("exposes the chains of every built namespace as approved chains", () => {
+    buildSupportedNamespacesMock.mockReturnValue({
+      eip155: { chains: ["eip155:1"], accounts: [] },
+      sui: { chains: ["sui:mainnet", "sui:testnet"], accounts: [] },
+    });
+
+    const { result } = renderHook(() => useProposal(sessionProposal), {
+      wrapper: createHookWrapper(store),
+    });
+
+    expect(buildSupportedNamespacesMock).toHaveBeenCalledWith(sessionProposal);
+    expect(result.current.approvedChains).toEqual([
+      "eip155:1",
+      "sui:mainnet",
+      "sui:testnet",
+    ]);
+  });
+
   it("approves a session, emits BIP122 addresses, and navigates to the detail page", async () => {
     walletKitMock.approveSession.mockResolvedValue({
       topic: "topic-1",
@@ -912,102 +938,6 @@ describe("useProposal", () => {
       });
 
       expect(clientMock.request).not.toHaveBeenCalled();
-    });
-  });
-
-  describe("getApprovedChains", () => {
-    const supportedNamespace = (chains: string[]) => ({
-      chains,
-      methods: [],
-      events: [],
-      accounts: [],
-    });
-
-    it("returns the EVM chains of the supported namespaces", () => {
-      buildSupportedNamespacesMock.mockReturnValue({
-        eip155: supportedNamespace(["eip155:1", "eip155:137"]),
-      });
-
-      const { result } = renderHook(() => useProposal(sessionProposal), {
-        wrapper: createHookWrapper(store),
-      });
-
-      expect(result.current.getApprovedChains()).toEqual([
-        "eip155:1",
-        "eip155:137",
-      ]);
-      expect(buildSupportedNamespacesMock).toHaveBeenCalledWith(
-        sessionProposal,
-      );
-      expect(buildEip155NamespaceMock).not.toHaveBeenCalled();
-    });
-
-    it("returns the Solana chain sent to WalletKit", () => {
-      buildSupportedNamespacesMock.mockReturnValue({
-        solana: supportedNamespace(["solana:4sGjMW1sUnHzSxGspuhpqLDx6wiyjNtZ"]),
-      });
-
-      const { result } = renderHook(() => useProposal(sessionProposal), {
-        wrapper: createHookWrapper(store),
-      });
-
-      expect(result.current.getApprovedChains()).toEqual([
-        "solana:4sGjMW1sUnHzSxGspuhpqLDx6wiyjNtZ",
-      ]);
-    });
-
-    it("returns the deduplicated chains of every approved namespace", () => {
-      buildSupportedNamespacesMock.mockReturnValue({
-        eip155: supportedNamespace(["eip155:1", "eip155:8453"]),
-        solana: supportedNamespace(["solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"]),
-        tezos: supportedNamespace(["tezos:mainnet"]),
-        "eip155:1": supportedNamespace(["eip155:1"]),
-      });
-
-      const { result } = renderHook(() => useProposal(sessionProposal), {
-        wrapper: createHookWrapper(store),
-      });
-
-      expect(result.current.getApprovedChains()).toEqual([
-        "eip155:1",
-        "eip155:8453",
-        "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
-        "tezos:mainnet",
-      ]);
-    });
-
-    it("returns an empty array when no namespace is approved", () => {
-      buildSupportedNamespacesMock.mockReturnValue({});
-
-      const { result } = renderHook(() => useProposal(sessionProposal), {
-        wrapper: createHookWrapper(store),
-      });
-
-      expect(result.current.getApprovedChains()).toEqual([]);
-    });
-
-    it("returns the EIP-155 chains signed for one-click auth", () => {
-      buildEip155NamespaceMock.mockReturnValue({
-        chains: ["eip155:1", "eip155:10", "eip155:1"],
-        methods: ["personal_sign"],
-        accounts: ["eip155:1:0x111", "eip155:10:0x111"],
-      });
-      const oneClickAuthPayload = { id: 42 } as never;
-
-      const { result } = renderHook(
-        () => useProposal(sessionProposal, oneClickAuthPayload),
-        { wrapper: createHookWrapper(store) },
-      );
-
-      expect(result.current.getApprovedChains()).toEqual([
-        "eip155:1",
-        "eip155:10",
-      ]);
-      expect(buildEip155NamespaceMock).toHaveBeenCalledWith(
-        sessionProposal.requiredNamespaces,
-        sessionProposal.optionalNamespaces,
-      );
-      expect(buildSupportedNamespacesMock).not.toHaveBeenCalled();
     });
   });
 });

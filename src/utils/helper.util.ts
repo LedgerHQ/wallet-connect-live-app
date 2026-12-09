@@ -13,6 +13,7 @@ import {
   TEZOS_CHAINS,
 } from "@/data/network.config";
 import type { WalletInfo } from "@ledgerhq/wallet-api-client";
+import type { ProposalTypes } from "@walletconnect/types";
 import semver from "semver";
 
 const TEZOS_NAMESPACES = new Set(
@@ -274,7 +275,18 @@ export const isDerivedAppPsbtSupportEnabled = createSupportChecker(
  * A per-family capability (e.g. `cosmos.signRaw`) would be needed to close the window entirely.
  * (Deliberately chosen over the previous min-LL-version gate for LIVE-27227.)
  */
-export const isCosmosSupportEnabled = (walletCapabilities: string[]): boolean => {
+const LEGACY_SOLANA_CHAIN = "solana:4sGjMW1sUnHzSxGspuhpqLDx6wiyjNtZ";
+
+export const isLegacySolanaProposal = (
+  requiredNamespaces: ProposalTypes.RequiredNamespaces,
+  optionalNamespaces: ProposalTypes.OptionalNamespaces,
+) =>
+  requiredNamespaces.solana?.chains?.[0] === LEGACY_SOLANA_CHAIN ||
+  optionalNamespaces.solana?.chains?.[0] === LEGACY_SOLANA_CHAIN;
+
+export const isCosmosSupportEnabled = (
+  walletCapabilities: string[],
+): boolean => {
   return (
     walletCapabilities.includes("transaction.signRaw") &&
     walletCapabilities.includes("account.getPublicKey")

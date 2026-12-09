@@ -39,7 +39,6 @@ import {
   useQueryFn as useSessionsQueryFn,
 } from "../useSessions";
 import { useSupportedNamespaces } from "../useSupportedNamespaces";
-import { dedupeChains, getNamespacesChains } from "./util";
 import { useFlowProperties } from "@/hooks/useFlowProperties";
 
 export function useProposal(
@@ -62,22 +61,12 @@ export function useProposal(
   const { buildEip155Namespace, buildSupportedNamespaces } =
     useSupportedNamespaces(proposal, selectedAccounts);
 
-  const getApprovedChains = useCallback(
+  const approvedChains = useMemo(
     () =>
-      oneClickAuthPayload
-        ? dedupeChains(
-            buildEip155Namespace(
-              proposal.requiredNamespaces,
-              proposal.optionalNamespaces,
-            ).chains,
-          )
-        : getNamespacesChains(buildSupportedNamespaces(proposal)),
-    [
-      buildEip155Namespace,
-      buildSupportedNamespaces,
-      oneClickAuthPayload,
-      proposal,
-    ],
+      Object.values(buildSupportedNamespaces(proposal)).flatMap(
+        (namespace) => namespace.chains ?? [],
+      ),
+    [buildSupportedNamespaces, proposal],
   );
 
   const handleClick = useCallback((account: string) => {
@@ -553,9 +542,9 @@ export function useProposal(
     handleClick,
     accounts: accounts.data,
     selectedAccounts,
+    approvedChains,
     addNewAccount,
     addNewAccounts,
     navigateToHome,
-    getApprovedChains,
   };
 }

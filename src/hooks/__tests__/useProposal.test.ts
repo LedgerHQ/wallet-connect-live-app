@@ -1,18 +1,15 @@
 import sessionProposal from "@/data/mocks/sessionProposal.example.json";
 import sessionProposalNotSupported from "@/data/mocks/sessionProposalNotSupported.example.json";
 import {
-  dedupeChains,
   formatAccountsByChain,
   getChains,
-  getNamespacesChains,
-  getRequestedChains,
   sortAlphabetic,
   sortChains,
 } from "@/hooks/useProposal/util";
 import { describe, expect, it, vi } from "vitest";
 
 import { ACCOUNT_MOCK } from "@/tests/mocks/account.mock";
-import { SUI_MIN_VERSIONS } from "@/utils/helper.util";
+import { SUI_MIN_VERSIONS, isLegacySolanaProposal } from "@/utils/helper.util";
 import { WalletInfo } from "@ledgerhq/wallet-api-client";
 import { ProposalTypes } from "@walletconnect/types";
 
@@ -615,95 +612,39 @@ describe("sortChains", () => {
 
 const SOLANA_MAINNET = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
 
-describe("dedupeChains", () => {
-  it("removes duplicated chains and keeps the first occurrence order", () => {
-    expect(dedupeChains(["eip155:1", "eip155:137", "eip155:1"])).toEqual([
-      "eip155:1",
-      "eip155:137",
-    ]);
+describe("isLegacySolanaProposal", () => {
+  const LEGACY = "solana:4sGjMW1sUnHzSxGspuhpqLDx6wiyjNtZ";
+  const namespace = (chains: string[]) => ({
+    chains,
+    methods: [],
+    events: [],
   });
-});
 
-describe("getNamespacesChains", () => {
-  it("returns the chains declared in each namespace", () => {
+  it("is true when the required Solana namespace starts with the legacy chain", () => {
+    expect(isLegacySolanaProposal({ solana: namespace([LEGACY]) }, {})).toBe(
+      true,
+    );
+  });
+
+  it("is true when the optional Solana namespace starts with the legacy chain", () => {
     expect(
-      getNamespacesChains({
-        eip155: { chains: ["eip155:1", "eip155:10"] },
-        solana: { chains: [SOLANA_MAINNET] },
-      }),
-    ).toEqual(["eip155:1", "eip155:10", SOLANA_MAINNET]);
+      isLegacySolanaProposal(
+        {},
+        { solana: namespace([LEGACY, SOLANA_MAINNET]) },
+      ),
+    ).toBe(true);
   });
 
-  it("uses the namespace key when it is a chain id without chains", () => {
+  it("is false when the legacy chain is not the first one", () => {
     expect(
-      getNamespacesChains({
-        "eip155:1": {},
-        "eip155:42161": { chains: undefined },
-      }),
-    ).toEqual(["eip155:1", "eip155:42161"]);
+      isLegacySolanaProposal(
+        {},
+        { solana: namespace([SOLANA_MAINNET, LEGACY]) },
+      ),
+    ).toBe(false);
   });
 
-  it("ignores a namespace without chains whose key is not a chain id", () => {
-    expect(getNamespacesChains({ eip155: {} })).toEqual([]);
-  });
-
-  it("deduplicates chains declared by several namespaces", () => {
-    expect(
-      getNamespacesChains({
-        eip155: { chains: ["eip155:1"] },
-        "eip155:1": {},
-      }),
-    ).toEqual(["eip155:1"]);
-  });
-
-  it("returns an empty array when namespaces are missing", () => {
-    expect(getNamespacesChains()).toEqual([]);
-  });
-});
-
-describe("getRequestedChains", () => {
-  it("returns the union of required and optional chains without duplicates", () => {
-    expect(
-      getRequestedChains({
-        requiredNamespaces: {
-          eip155: { chains: ["eip155:1"], methods: [], events: [] },
-        },
-        optionalNamespaces: {
-          eip155: {
-            chains: ["eip155:1", "eip155:8453"],
-            methods: [],
-            events: [],
-          },
-          [SOLANA_MAINNET]: { methods: [], events: [] },
-        },
-      }),
-    ).toEqual(["eip155:1", "eip155:8453", SOLANA_MAINNET]);
-  });
-
-  it("supports chain ids used as required namespace keys", () => {
-    expect(
-      getRequestedChains({
-        requiredNamespaces: { "eip155:10": { methods: [], events: [] } },
-        optionalNamespaces: {},
-      }),
-    ).toEqual(["eip155:10"]);
-  });
-
-  it("supports proposals without optional namespaces", () => {
-    expect(
-      getRequestedChains({
-        requiredNamespaces: {
-          eip155: { chains: ["eip155:1"], methods: [], events: [] },
-        },
-        optionalNamespaces: undefined as never,
-      }),
-    ).toEqual(["eip155:1"]);
-  });
-
-  it("returns the chains of the example proposal", () => {
-    expect(getRequestedChains(sessionProposal as Proposal)).toEqual([
-      "eip155:1",
-      "optionalChain:1",
-    ]);
+  it("is false without Solana namespace", () => {
+    expect(isLegacySolanaProposal({}, {})).toBe(false);
   });
 });

@@ -5,11 +5,7 @@ import { InfoSessionProposal } from "@/components/screens/sessionProposal/InfoSe
 import useAnalytics from "@/hooks/useAnalytics";
 import { useFlowProperties } from "@/hooks/useFlowProperties";
 import { useProposal } from "@/hooks/useProposal/useProposal";
-import {
-  formatAccountsByChain,
-  getRequestedChains,
-  sortChains,
-} from "@/hooks/useProposal/util";
+import { formatAccountsByChain, sortChains } from "@/hooks/useProposal/util";
 import useVerification from "@/hooks/useVerification";
 import {
   walletCapabilitiesAtom,
@@ -65,9 +61,9 @@ export default function SessionProposal({
     rejectSessionAuthenticate,
     accounts,
     selectedAccounts,
+    approvedChains,
     addNewAccounts,
     navigateToHome,
-    getApprovedChains,
   } = useProposal(proposal, oneClickAuthPayload);
   const analytics = useAnalytics();
   const isOneClickAuth = !!oneClickAuthPayload;
@@ -85,14 +81,20 @@ export default function SessionProposal({
     isOneClickAuth ? "auth" : "proposal",
   );
 
-  const requestedChains = useMemo(
-    () => getRequestedChains(proposal),
-    [proposal],
+  const accountsByChain = useMemo(
+    () =>
+      formatAccountsByChain(proposal, accounts, walletInfo, walletCapabilites),
+    [proposal, accounts, walletInfo, walletCapabilites],
   );
 
   const trackedRequestedNetworks = useMemo(
-    () => getTrackedNetworks(requestedChains),
-    [requestedChains],
+    () => getTrackedNetworks(accountsByChain.map((entry) => entry.chain)),
+    [accountsByChain],
+  );
+
+  const trackedApprovedNetworks = useMemo(
+    () => getTrackedNetworks(approvedChains),
+    [approvedChains],
   );
 
   useEffect(() => {
@@ -113,14 +115,6 @@ export default function SessionProposal({
     });
   }, [analytics, navigateToHome]);
 
-  const getTrackedApprovedChains = useCallback(() => {
-    try {
-      return getApprovedChains();
-    } catch {
-      return [];
-    }
-  }, [getApprovedChains]);
-
   const onApprove = useCallback(() => {
     if (verificationStatus === "SCAM") return;
     analytics.track("button_clicked", {
@@ -129,7 +123,7 @@ export default function SessionProposal({
       dapp: dApp,
       url: dAppUrl,
       ...flowProperties,
-      ...getTrackedNetworks(getTrackedApprovedChains()),
+      ...trackedApprovedNetworks,
     });
     setApproving(true);
     if (isOneClickAuth) {
@@ -148,8 +142,8 @@ export default function SessionProposal({
     dApp,
     dAppUrl,
     flowProperties,
-    getTrackedApprovedChains,
     isOneClickAuth,
+    trackedApprovedNetworks,
     verificationStatus,
   ]);
 
@@ -182,12 +176,6 @@ export default function SessionProposal({
     rejectSessionAuthenticate,
     trackedRequestedNetworks,
   ]);
-
-  const accountsByChain = useMemo(
-    () =>
-      formatAccountsByChain(proposal, accounts, walletInfo, walletCapabilites),
-    [proposal, accounts, walletInfo, walletCapabilites],
-  );
 
   const requiredChains = useMemo(
     () => accountsByChain.filter((entry) => entry.isRequired),

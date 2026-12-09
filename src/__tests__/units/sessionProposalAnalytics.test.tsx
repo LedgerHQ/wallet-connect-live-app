@@ -15,7 +15,6 @@ const SOLANA_MAINNET = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
 const mocks = vi.hoisted(() => ({
   page: vi.fn(),
   track: vi.fn(),
-  getApprovedChains: vi.fn(),
   approveSession: vi.fn(),
   rejectSession: vi.fn(),
 }));
@@ -36,9 +35,9 @@ vi.mock("@/hooks/useProposal/useProposal", () => ({
     rejectSessionAuthenticate: vi.fn(),
     accounts: [],
     selectedAccounts: ["eth-1"],
+    approvedChains: ["eip155:1"],
     addNewAccounts: vi.fn(),
     navigateToHome: vi.fn(),
-    getApprovedChains: mocks.getApprovedChains,
   }),
 }));
 
@@ -46,11 +45,25 @@ vi.mock("@/hooks/useProposal/util", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/useProposal/util")>()),
   formatAccountsByChain: () => [
     {
-      chain: "eip155:1",
+      chain: "ethereum",
       displayName: "Ethereum",
       isSupported: true,
       isRequired: true,
       accounts: [{ id: "eth-1", currency: "ethereum", address: "0x111" }],
+    },
+    {
+      chain: "polygon",
+      displayName: "Polygon",
+      isSupported: true,
+      isRequired: false,
+      accounts: [{ id: "poly-1", currency: "polygon", address: "0x222" }],
+    },
+    {
+      chain: "eip155:324",
+      displayName: "eip155:324",
+      isSupported: false,
+      isRequired: false,
+      accounts: [],
     },
   ],
 }));
@@ -93,7 +106,7 @@ const proposal = {
 } as ProposalTypes.Struct;
 
 const requestedNetworks = {
-  network: ["ethereum", "polygon", "base", "optimism", "solana", "eip155:324"],
+  network: ["ethereum", "polygon", "eip155:324"],
   unsupported_network: ["eip155:324"],
 };
 
@@ -117,7 +130,6 @@ describe("SessionProposal analytics", () => {
     localStorage.clear();
     mocks.approveSession.mockResolvedValue(undefined);
     mocks.rejectSession.mockResolvedValue(undefined);
-    mocks.getApprovedChains.mockReturnValue(["eip155:1", "eip155:137"]);
   });
 
   it("sends the requested networks with the page view", () => {
@@ -170,7 +182,7 @@ describe("SessionProposal analytics", () => {
       page: "Wallet Connect Session Request",
       dapp,
       url,
-      network: ["ethereum", "polygon"],
+      network: ["ethereum"],
       unsupported_network: [],
       entry: "unknown",
       flow_id: flowId,
@@ -197,29 +209,6 @@ describe("SessionProposal analytics", () => {
       );
     },
   );
-
-  it("still approves with an empty network when approved chains cannot be computed", async () => {
-    mocks.getApprovedChains.mockImplementation(() => {
-      throw new Error("approved chains failure");
-    });
-    const { user } = renderProposal();
-
-    await user.click(
-      screen.getByRole("button", { name: /sessionProposal.connect/i }),
-    );
-
-    expect(mocks.track).toHaveBeenCalledWith("button_clicked", {
-      button: "WC-Connect",
-      page: "Wallet Connect Session Request",
-      dapp,
-      url,
-      network: [],
-      unsupported_network: [],
-      entry: "unknown",
-      flow_id: flowId,
-    });
-    expect(mocks.approveSession).toHaveBeenCalled();
-  });
 
   it("sends the requested networks when rejecting", async () => {
     const { user } = renderProposal();
