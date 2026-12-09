@@ -40,7 +40,7 @@ import { reportZodError } from "@/utils/sentryZod";
 import { WalletKitTypes } from "@reown/walletkit";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ProposalTypes, SignClientTypes } from "@walletconnect/types";
+import { SignClientTypes } from "@walletconnect/types";
 import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import { enqueueSnackbar } from "notistack";
 import { useCallback, useEffect, useRef } from "react";
@@ -169,15 +169,18 @@ export default function useWalletConnect() {
     disconnectSessionRequestAnalytics,
   } = useSessionRequestAnalytics(walletKit, track);
 
+  const proposalMetadataRef = useRef(
+    new Map<number, { name: string; url: string }>(),
+  );
+
   useEffect(() => {
     trackRef.current = track;
   }, [track]);
 
   const onProposalExpire = useCallback(
     ({ id }: WalletKitTypes.ProposalExpire) => {
-      const metadata = queryClient
-        .getQueryData<ProposalTypes.Struct[]>(pendingProposalsQueryKey)
-        ?.find((proposal) => proposal.id === id)?.proposer.metadata;
+      const metadata = proposalMetadataRef.current.get(id);
+      proposalMetadataRef.current.delete(id);
       trackRef.current("session_proposal_expired", {
         proposal_id: id,
         dapp: metadata?.name,
@@ -194,6 +197,15 @@ export default function useWalletConnect() {
 
   const onSessionProposal = useCallback(
     (proposal: WalletKitTypes.SessionProposal) => {
+      const { name, url } = proposal.params.proposer.metadata;
+      const pendingIds = walletKit.engine.signClient.proposal.keys;
+      proposalMetadataRef.current.forEach((_, id) => {
+        if (!pendingIds.includes(id)) {
+          proposalMetadataRef.current.delete(id);
+        }
+      });
+      proposalMetadataRef.current.set(proposal.id, { name, url });
+
       addVerifyContext({
         key: getVerifyContextKey("proposal", proposal.id),
         context: proposal.verifyContext,
@@ -225,6 +237,7 @@ export default function useWalletConnect() {
       queryClient,
       addVerifyContext,
       getPendingKeys,
+      walletKit,
     ],
   );
 
@@ -551,6 +564,11 @@ export default function useWalletConnect() {
   );
 
   useEffect(() => {
+    walletKit.engine.signClient.proposal.getAll().forEach((proposal) => {
+      const { name, url } = proposal.proposer.metadata;
+      proposalMetadataRef.current.set(proposal.id, { name, url });
+    });
+
     console.log("walletKit setup listeners");
     // sign
     walletKit.on("proposal_expire", onProposalExpire);
