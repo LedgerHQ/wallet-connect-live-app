@@ -225,7 +225,7 @@ describe("useWalletConnect", () => {
         },
         proposal: {
           getAll: vi.fn((): unknown[] => []),
-          keys: [12],
+          keys: [12] as number[],
         },
         auth: {
           requests: { keys: [] as number[] },
@@ -233,6 +233,16 @@ describe("useWalletConnect", () => {
         engine: {
           processSessionRequestQueue: vi.fn(),
         },
+      },
+    },
+  };
+
+  const pendingProposal = {
+    id: 12,
+    proposer: {
+      metadata: {
+        name: "React App",
+        url: "https://react-app.walletconnect.com",
       },
     },
   };
@@ -255,6 +265,7 @@ describe("useWalletConnect", () => {
     walletKitMock.engine.signClient.auth.requests.keys = [];
     walletKitMock.engine.signClient.session.get.mockReturnValue(sessionRecord);
     walletKitMock.engine.signClient.proposal.getAll.mockReturnValue([]);
+    walletKitMock.engine.signClient.proposal.keys = [12];
     window.open = vi.fn();
 
     store = createStore();
@@ -321,7 +332,10 @@ describe("useWalletConnect", () => {
 
     walletKitListeners.get("session_proposal")?.({
       id: 12,
-      params: { pairingTopic: "pairing-topic" },
+      params: {
+        pairingTopic: "pairing-topic",
+        proposer: { metadata: pendingProposal.proposer.metadata },
+      },
       verifyContext: { verified: { origin: "https://app.example" } },
     });
 
@@ -1281,16 +1295,6 @@ describe("useWalletConnect", () => {
   });
 
   describe("proposal_expire", () => {
-    const pendingProposal = {
-      id: 12,
-      proposer: {
-        metadata: {
-          name: "React App",
-          url: "https://react-app.walletconnect.com",
-        },
-      },
-    };
-
     it("keeps walletKit listeners registered and uses the latest track after track changes", () => {
       const { rerender } = mountHook();
       const registrations = walletKitMock.on.mock.calls.length;
@@ -1313,7 +1317,7 @@ describe("useWalletConnect", () => {
       });
     });
 
-    it("tracks session_proposal_expired without dApp metadata when no pending proposals are cached", () => {
+    it("tracks session_proposal_expired without dApp metadata for an unknown id", () => {
       mountHook();
 
       walletKitListeners.get("proposal_expire")?.({ id: 12 });
@@ -1324,25 +1328,19 @@ describe("useWalletConnect", () => {
       );
     });
 
-    it("tracks session_proposal_expired with the cached dApp metadata, and without it for an unknown id", async () => {
-      walletKitMock.engine.signClient.proposal.getAll.mockReturnValue([
-        pendingProposal,
-      ]);
+    it("tracks session_proposal_expired with the metadata received in session_proposal, once", () => {
       mountHook();
 
       walletKitListeners.get("session_proposal")?.({
         id: 12,
-        params: { pairingTopic: "pairing-topic" },
+        params: {
+          pairingTopic: "pairing-topic",
+          proposer: { metadata: pendingProposal.proposer.metadata },
+        },
         verifyContext: {},
       });
-      await waitFor(() => {
-        expect(navigateMock).toHaveBeenCalledWith(
-          expect.objectContaining({ to: "/proposal/$id" }),
-        );
-      });
-
       walletKitListeners.get("proposal_expire")?.({ id: 12 });
-      walletKitListeners.get("proposal_expire")?.({ id: 99 });
+      walletKitListeners.get("proposal_expire")?.({ id: 12 });
 
       expect(analyticsTrackMock.mock.calls).toEqual([
         [
@@ -1355,7 +1353,60 @@ describe("useWalletConnect", () => {
         ],
         [
           "session_proposal_expired",
-          { proposal_id: 99, dapp: undefined, url: undefined },
+          { proposal_id: 12, dapp: undefined, url: undefined },
+        ],
+      ]);
+    });
+
+    it("tracks session_proposal_expired with the metadata of a proposal stored before the app started", () => {
+      walletKitMock.engine.signClient.proposal.getAll.mockReturnValue([
+        {
+          ...pendingProposal,
+          proposer: { ...pendingProposal.proposer, publicKey: "key" },
+        },
+      ]);
+      mountHook();
+
+      walletKitListeners.get("proposal_expire")?.({ id: 12 });
+
+      expect(analyticsTrackMock).toHaveBeenCalledWith(
+        "session_proposal_expired",
+        {
+          proposal_id: 12,
+          dapp: "React App",
+          url: "https://react-app.walletconnect.com",
+        },
+      );
+    });
+
+    it("drops the metadata of proposals the SDK no longer holds when a new proposal arrives", () => {
+      walletKitMock.engine.signClient.proposal.getAll.mockReturnValue([
+        pendingProposal,
+      ]);
+      mountHook();
+      walletKitMock.engine.signClient.proposal.keys = [13];
+
+      walletKitListeners.get("session_proposal")?.({
+        id: 13,
+        params: {
+          pairingTopic: "pairing-topic",
+          proposer: {
+            metadata: { name: "Other App", url: "https://other.app" },
+          },
+        },
+        verifyContext: {},
+      });
+      walletKitListeners.get("proposal_expire")?.({ id: 12 });
+      walletKitListeners.get("proposal_expire")?.({ id: 13 });
+
+      expect(analyticsTrackMock.mock.calls).toEqual([
+        [
+          "session_proposal_expired",
+          { proposal_id: 12, dapp: undefined, url: undefined },
+        ],
+        [
+          "session_proposal_expired",
+          { proposal_id: 13, dapp: "Other App", url: "https://other.app" },
         ],
       ]);
     });
