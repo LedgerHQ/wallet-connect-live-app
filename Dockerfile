@@ -1,4 +1,7 @@
-FROM jfrog.ledgerlabs.net/ossproxy-oci-proxy-dockerio/node:24-slim AS build
+# Pinned by digest so rebuilds are reproducible. When bumping, take the digest
+# of the multi-arch index for the tag below and update this comment with it.
+# Tag: node:24.24.0-slim
+FROM jfrog.ledgerlabs.net/ossproxy-oci-proxy-dockerio/node@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS build
 
 WORKDIR /app
 RUN corepack enable
