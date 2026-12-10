@@ -4,6 +4,7 @@ import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { SnackbarProvider } from "notistack";
 
 import { Flex, ProgressLoader, StyleProvider } from "@ledgerhq/react-ui";
+import { ThemeProvider } from "@ledgerhq/lumen-ui-react";
 import GlobalStyle from "@/styles/globalStyle";
 import { ApplicationDisabled } from "@/components/ApplicationDisabled";
 import { NotInLedgerWallet } from "@/components/NotInLedgerWallet";
@@ -102,45 +103,47 @@ export const rootRoute = createRootRoute({
     return (
       <QueryClientProvider client={queryClient}>
         <StyleProvider selectedPalette={theme} fontsPath="/fonts">
-          <GlobalStyle />
-          <Container>
-            <Suspense
-              fallback={
-                <Flex
-                  alignItems="center"
-                  justifyContent="center"
-                  flexDirection="column"
-                  flex={1}
-                >
-                  <ProgressLoader infinite showPercentage={false} />
-                </Flex>
-              }
-            >
-              <ErrorBoundary fallback={<ErrorFallback />}>
-                {isApplicationDisabled ? (
-                  <ApplicationDisabled />
-                ) : !isInLedgerWallet ? (
-                  <NotInLedgerWallet />
-                ) : (
-                  <SnackbarProvider
-                    Components={{
-                      errorNotification: ErrorNotification,
-                      connectionNotification: ConnectionNotification,
-                    }}
+          <ThemeProvider colorScheme={theme}>
+            <GlobalStyle />
+            <Container>
+              <Suspense
+                fallback={
+                  <Flex
+                    alignItems="center"
+                    justifyContent="center"
+                    flexDirection="column"
+                    flex={1}
                   >
-                    <WalletConnectInit
-                      initialURI={uri}
-                      initialRequestId={requestId}
-                      initialSessionTopic={sessionTopic}
-                    />
-                    <Outlet />
-                  </SnackbarProvider>
-                )}
-              </ErrorBoundary>
-            </Suspense>
-          </Container>
-          <TanStackRouterDevtools />
-          <ReactQueryDevtools />
+                    <ProgressLoader infinite showPercentage={false} />
+                  </Flex>
+                }
+              >
+                <ErrorBoundary fallback={<ErrorFallback />}>
+                  {isApplicationDisabled ? (
+                    <ApplicationDisabled />
+                  ) : !isInLedgerWallet ? (
+                    <NotInLedgerWallet />
+                  ) : (
+                    <SnackbarProvider
+                      Components={{
+                        errorNotification: ErrorNotification,
+                        connectionNotification: ConnectionNotification,
+                      }}
+                    >
+                      <WalletConnectInit
+                        initialURI={uri}
+                        initialRequestId={requestId}
+                        initialSessionTopic={sessionTopic}
+                      />
+                      <Outlet />
+                    </SnackbarProvider>
+                  )}
+                </ErrorBoundary>
+              </Suspense>
+            </Container>
+            <TanStackRouterDevtools />
+            <ReactQueryDevtools />
+          </ThemeProvider>
         </StyleProvider>
       </QueryClientProvider>
     );

@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import { configDefaults } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
@@ -27,6 +28,7 @@ export default defineConfig({
   // },
   plugins: [
     tsconfigPaths(),
+    tailwindcss(),
     react({
       babel: {
         presets: ["jotai/babel/preset"],

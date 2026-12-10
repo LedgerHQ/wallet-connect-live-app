@@ -1,0 +1,22 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "@ledgerhq/lumen-ui-react/tailwind.css";
+
+/*
+ * Preflight is off so existing screens keep their styled-components look, but Lumen
+ * relies on its box-sizing and border reset. Wrap Lumen content in `.lumen` to get them
+ * (portaled content such as DialogContent needs the class too).
+ * Zero specificity inside a layer, so any Lumen utility still wins.
+ */
+@layer base {
+  :where(.lumen, .lumen *),
+  :where(.lumen) ::before,
+  :where(.lumen) ::after {
+    box-sizing: border-box;
+    border: 0 solid;
+  }
+}
+
+/* Unlayered, or the unlayered styled-components reset would override every Lumen utility. */
+@tailwind utilities;
+
+@config "../../tailwind.config.ts";
