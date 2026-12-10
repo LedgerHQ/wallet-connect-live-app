@@ -551,6 +551,7 @@ describe("useProposal", () => {
         ...dappProperties,
         entry: "deeplink",
         session_topic: "topic-1",
+        sessionsConnected: 0,
       });
     });
 
@@ -578,6 +579,75 @@ describe("useProposal", () => {
       expect(analyticsTrackMock).toHaveBeenCalledWith("session_established", {
         ...dappProperties,
         session_topic: "topic-1",
+        sessionsConnected: 0,
+      });
+    });
+
+    it("counts the new session in sessionsConnected when approveSession resolves", async () => {
+      walletKitMock.engine.signClient.session.getAll.mockReturnValueOnce([
+        { topic: "topic-1" },
+        { topic: "topic-2" },
+      ]);
+      const { result } = renderHook(() => useProposal(sessionProposal), {
+        wrapper: createHookWrapper(store),
+      });
+
+      await act(async () => {
+        await result.current.approveSession();
+      });
+
+      expect(analyticsTrackMock).toHaveBeenCalledWith("session_established", {
+        ...dappProperties,
+        session_topic: "topic-1",
+        sessionsConnected: 2,
+      });
+    });
+
+    it("reads sessionsConnected after approveSession has stored the new session", async () => {
+      const sessions: unknown[] = [];
+      walletKitMock.engine.signClient.session.getAll.mockImplementationOnce(
+        () => sessions,
+      );
+      walletKitMock.approveSession.mockImplementationOnce(() => {
+        sessions.push({ topic: "topic-1" });
+        return Promise.resolve({
+          topic: "topic-1",
+          namespaces: {},
+          peer: { metadata: {} },
+        });
+      });
+      const { result } = renderHook(() => useProposal(sessionProposal), {
+        wrapper: createHookWrapper(store),
+      });
+
+      await act(async () => {
+        await result.current.approveSession();
+      });
+
+      expect(analyticsTrackMock).toHaveBeenCalledWith("session_established", {
+        ...dappProperties,
+        session_topic: "topic-1",
+        sessionsConnected: 1,
+      });
+    });
+
+    it("counts the new session in sessionsConnected when approveSessionAuthenticate returns a session", async () => {
+      walletKitMock.engine.signClient.session.getAll.mockReturnValueOnce([
+        { topic: "topic-1" },
+      ]);
+      const { result } = renderHook(
+        () => useProposal(sessionProposal, oneClickAuthPayload),
+        { wrapper: createHookWrapper(store) },
+      );
+
+      await act(async () => {
+        await result.current.approveSessionAuthenticate();
+      });
+
+      expect(analyticsTrackMock).toHaveBeenCalledWith("session_established", {
+        ...dappProperties,
+        session_topic: "topic-1",
+        sessionsConnected: 1,
       });
     });
 
@@ -635,7 +705,7 @@ describe("useProposal", () => {
       expect(analyticsTrackMock.mock.calls).toEqual([
         [
           "session_established",
-          { ...dappProperties, session_topic: "topic-1" },
+          { ...dappProperties, session_topic: "topic-1", sessionsConnected: 0 },
         ],
       ]);
     });
@@ -654,6 +724,7 @@ describe("useProposal", () => {
       expect(analyticsTrackMock).toHaveBeenCalledWith("session_established", {
         ...dappProperties,
         session_topic: "topic-1",
+        sessionsConnected: 0,
       });
     });
 
@@ -676,7 +747,7 @@ describe("useProposal", () => {
       expect(analyticsTrackMock.mock.calls).toEqual([
         [
           "session_established",
-          { ...dappProperties, session_topic: "topic-1" },
+          { ...dappProperties, session_topic: "topic-1", sessionsConnected: 0 },
         ],
       ]);
     });
@@ -747,7 +818,7 @@ describe("useProposal", () => {
       expect(analyticsTrackMock.mock.calls).toEqual([
         [
           "session_established",
-          { ...dappProperties, session_topic: "topic-1" },
+          { ...dappProperties, session_topic: "topic-1", sessionsConnected: 0 },
         ],
       ]);
     });
@@ -773,7 +844,7 @@ describe("useProposal", () => {
       expect(analyticsTrackMock.mock.calls).toEqual([
         [
           "session_established",
-          { ...dappProperties, session_topic: "topic-1" },
+          { ...dappProperties, session_topic: "topic-1", sessionsConnected: 0 },
         ],
       ]);
     });
