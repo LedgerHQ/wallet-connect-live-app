@@ -2,6 +2,7 @@ import { ButtonsContainer, List } from "@/components/atoms/containers/Elements";
 import { AddAccountPlaceholder } from "@/components/screens/sessionProposal/AddAccountPlaceholder";
 import { ErrorBlockchainSupport } from "@/components/screens/sessionProposal/ErrorBlockchainSupport";
 import { InfoSessionProposal } from "@/components/screens/sessionProposal/InfoSessionProposal";
+import { PerpsRedirect } from "@/components/screens/sessionProposal/PerpsRedirect";
 import useAnalytics from "@/hooks/useAnalytics";
 import { useFlowProperties } from "@/hooks/useFlowProperties";
 import { useProposal } from "@/hooks/useProposal/useProposal";
@@ -342,6 +343,10 @@ export default function SessionProposal({
                   </Text>
                 )}
               </Header>
+              <PerpsRedirect
+                proposal={proposal}
+                verifyType={isOneClickAuth ? "auth" : "proposal"}
+              />
               <ListChains>
                 {entries.map((entry) => {
                   return (
