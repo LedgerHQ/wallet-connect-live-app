@@ -116,9 +116,10 @@ export function useProposal(
       analytics.track("session_established", {
         ...dappProperties,
         session_topic: sessionTopic,
+        sessionsConnected: walletKit.engine.signClient.session.getAll().length,
       });
     },
-    [analytics, dappProperties],
+    [analytics, dappProperties, walletKit],
   );
 
   const verifyContextByRequest = useAtomValue(verifyContextByRequestAtom);
