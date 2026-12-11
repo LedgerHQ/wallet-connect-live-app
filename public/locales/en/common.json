@@ -119,5 +119,17 @@
   },
   "backToBrowserModal": {
     "message": "Go back to your browser to continue"
+  },
+  "perpsRedirect": {
+    "banner": {
+      "title": "Trade perps in Ledger Wallet",
+      "description": "Trade on Hyperliquid directly in Ledger Wallet with clear signing.",
+      "cta": "Explore"
+    },
+    "dialog": {
+      "title": "Trade perps directly in Ledger Wallet",
+      "description": "Access Hyperliquid without leaving Ledger Wallet, and review transactions with clear signing on your Ledger device.",
+      "cta": "Explore Hyperliquid"
+    }
   }
 }
