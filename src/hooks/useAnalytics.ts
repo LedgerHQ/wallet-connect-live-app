@@ -1,17 +1,20 @@
 import { walletInfoAtom, walletUserIdAtom } from "@/store/wallet-api.store";
 import { walletKitAtom } from "@/store/walletKit.store";
-import { getPlatformProperties } from "@/utils/platform.util";
+import {
+  getPlatformProperties,
+  type PlatformProperties,
+} from "@/utils/platform.util";
 import { AnalyticsBrowser } from "@segment/analytics-next";
 import { atom, useAtomValue } from "jotai";
 import { useCallback, useEffect, useMemo } from "react";
 import useSessions from "./useSessions";
 
-const analyticsOptions = { ip: "0.0.0.0" };
+export const analyticsOptions = { ip: "0.0.0.0" };
 
 const APP_NAME = "Wallet Connect v2";
 const version = import.meta.env.VITE_APP_VERSION;
 
-const analyticsAtom = atom((get) => {
+export const analyticsAtom = atom((get) => {
   const analytics = new AnalyticsBrowser();
 
   // Using .then instead of await to return instantly the analytics object
@@ -37,6 +40,40 @@ const analyticsAtom = atom((get) => {
   return [analytics];
 });
 
+export function buildUserProperties({
+  sessionsConnected,
+  userId,
+  platformProperties,
+}: {
+  sessionsConnected: number;
+  userId: string;
+  platformProperties: PlatformProperties;
+}) {
+  return {
+    sessionsConnected,
+    live_app: APP_NAME,
+    live_app_version: version,
+    userId,
+    ...platformProperties,
+  };
+}
+
+/**
+ * Provides `track` and `page` analytics functions, and identifies the user.
+ *
+ * The hook suspends until the user id, the wallet info and the sessions are loaded,
+ * and re-renders when the sessions count changes. If you only need to track events
+ * and do not want to wait for them, use `useLazyAnalytics` instead.
+ *
+ * Takes no parameters.
+ *
+ * @returns An object with:
+ * - `track(eventName, eventProperties?)`: sends an event with the user properties merged with `eventProperties`.
+ * - `page(pageName, eventProperties?)`: sends a page view with the user properties merged with `eventProperties`.
+ *
+ * Both functions change when the user id, the platform or the sessions count change.
+ * The user is identified with these user properties whenever they change.
+ */
 export default function useAnalytics() {
   const [analytics] = useAtomValue(analyticsAtom);
   const userId = useAtomValue(walletUserIdAtom);
@@ -52,15 +89,11 @@ export default function useAnalytics() {
     [walletName],
   );
 
-  const userProperties = useMemo(() => {
-    return {
-      sessionsConnected,
-      live_app: APP_NAME,
-      live_app_version: version,
-      userId,
-      ...platformProperties,
-    };
-  }, [sessionsConnected, userId, platformProperties]);
+  const userProperties = useMemo(
+    () =>
+      buildUserProperties({ sessionsConnected, userId, platformProperties }),
+    [sessionsConnected, userId, platformProperties],
+  );
 
   useEffect(() => {
     void analytics.identify(userId, userProperties, analyticsOptions);
