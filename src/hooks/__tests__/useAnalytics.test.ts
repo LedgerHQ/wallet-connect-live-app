@@ -1,14 +1,16 @@
 import { createHookWrapper } from "@/tests/hook-test.utils";
 import { renderHook, waitFor } from "@/tests/test.utils";
+import type { IWalletKit } from "@reown/walletkit";
 import { createStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { identify, track, page, load, walletInfo } = vi.hoisted(() => ({
+const { identify, track, page, load, walletInfo, userId } = vi.hoisted(() => ({
   identify: vi.fn(),
   track: vi.fn(),
   page: vi.fn(),
   load: vi.fn(),
-  walletInfo: { current: { name: "ledger-live-desktop", tracking: false } },
+  walletInfo: { current: { name: "ledger-live-desktop", tracking: true } },
+  userId: { current: (): Promise<string> => Promise.resolve("user-id") },
 }));
 
 vi.mock("@segment/analytics-next", () => ({
@@ -24,7 +26,7 @@ vi.mock("@/store/wallet-api.store", async () => {
         wallet: { name: walletInfo.current.name, version: "1.0.0" },
       }),
     ),
-    walletUserIdAtom: atom(() => Promise.resolve("user-id")),
+    walletUserIdAtom: atom(() => userId.current()),
   };
 });
 
@@ -37,7 +39,7 @@ vi.mock("../useSessions", () => ({
   default: vi.fn(() => ({ data: [{}, {}] })),
 }));
 
-const { default: useAnalytics } = await import("../useAnalytics");
+const { default: useAnalytics, trackEvent } = await import("../useAnalytics");
 
 const MAC_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Electron/31.0.0 Safari/537.36";
@@ -47,7 +49,7 @@ const IPHONE_UA =
 function renderUseAnalytics(
   walletName: string,
   userAgent: string,
-  tracking = false,
+  tracking = true,
 ) {
   walletInfo.current.name = walletName;
   walletInfo.current.tracking = tracking;
@@ -56,6 +58,10 @@ function renderUseAnalytics(
   return renderHook(() => useAnalytics(), {
     wrapper: createHookWrapper(store),
   });
+}
+
+function flushPromises() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 const baseProperties = {
@@ -70,6 +76,12 @@ const analyticsOptions = { ip: "0.0.0.0" };
 describe("useAnalytics", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    load.mockReturnValue(undefined);
+    walletInfo.current.name = "ledger-live-desktop";
+    walletInfo.current.tracking = true;
+    userId.current = () => Promise.resolve("user-id");
+    vi.stubEnv("VITE_PUBLIC_SEGMENT_API_KEY_DESKTOP", "desktop-key");
+    vi.stubEnv("VITE_PUBLIC_SEGMENT_API_KEY_MOBILE", "mobile-key");
   });
 
   afterEach(() => {
@@ -78,28 +90,106 @@ describe("useAnalytics", () => {
   });
 
   it.each([
-    ["ledger-live-desktop", "VITE_PUBLIC_SEGMENT_API_KEY_DESKTOP"],
-    ["ledger-live-mobile", "VITE_PUBLIC_SEGMENT_API_KEY_MOBILE"],
+    ["ledger-live-desktop", "desktop-key"],
+    ["ledger-live-mobile", "mobile-key"],
   ])(
-    "loads segment for %s with %s when tracking is enabled",
-    async (walletName, envKey) => {
-      vi.stubEnv(envKey, "write-key");
+    "loads segment for %s with its write key when tracking is enabled",
+    async (walletName, writeKey) => {
+      renderUseAnalytics(walletName, MAC_UA);
 
-      renderUseAnalytics(walletName, MAC_UA, true);
-
-      await waitFor(() =>
-        expect(load).toHaveBeenCalledWith({ writeKey: "write-key" }),
-      );
+      await waitFor(() => expect(load).toHaveBeenCalledWith({ writeKey }));
     },
   );
 
-  it("does not load segment when tracking is disabled", async () => {
-    vi.stubEnv("VITE_PUBLIC_SEGMENT_API_KEY_DESKTOP", "write-key");
+  describe("when tracking is disabled", () => {
+    it("neither loads segment nor sends anything", async () => {
+      const { result } = renderUseAnalytics(
+        "ledger-live-desktop",
+        MAC_UA,
+        false,
+      );
+      await waitFor(() => expect(result.current).not.toBeNull());
 
-    renderUseAnalytics("ledger-live-desktop", MAC_UA);
+      result.current.track("button_clicked");
+      result.current.page("Connect");
+      await flushPromises();
 
-    await waitFor(() => expect(identify).toHaveBeenCalled());
-    expect(load).not.toHaveBeenCalled();
+      expect(load).not.toHaveBeenCalled();
+      expect(identify).not.toHaveBeenCalled();
+      expect(track).not.toHaveBeenCalled();
+      expect(page).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("when no write key is configured", () => {
+    it("neither loads segment nor sends anything", async () => {
+      vi.stubEnv("VITE_PUBLIC_SEGMENT_API_KEY_DESKTOP", "");
+      const { result } = renderUseAnalytics("ledger-live-desktop", MAC_UA);
+      await waitFor(() => expect(result.current).not.toBeNull());
+
+      result.current.track("button_clicked");
+      await flushPromises();
+
+      expect(load).not.toHaveBeenCalled();
+      expect(identify).not.toHaveBeenCalled();
+      expect(track).not.toHaveBeenCalled();
+    });
+
+    it("does not send anything for wallets without a write key", async () => {
+      const { result } = renderUseAnalytics("other-wallet", MAC_UA);
+      await waitFor(() => expect(result.current).not.toBeNull());
+
+      result.current.track("button_clicked");
+      await flushPromises();
+
+      expect(load).not.toHaveBeenCalled();
+      expect(track).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("when segment fails to load", () => {
+    it("logs the failure and sends nothing", async () => {
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      const failure = new Error("blocked");
+      load.mockRejectedValue(failure);
+      const { result } = renderUseAnalytics("ledger-live-desktop", MAC_UA);
+      await waitFor(() => expect(result.current).not.toBeNull());
+
+      result.current.track("button_clicked");
+
+      await waitFor(() =>
+        expect(consoleError).toHaveBeenCalledWith(
+          "Analytics initialization failed",
+          failure,
+        ),
+      );
+      await flushPromises();
+      expect(track).not.toHaveBeenCalled();
+    });
+  });
+
+  it("logs a failure to send an event", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const failure = new Error("send failed");
+    track.mockImplementation(() => {
+      throw failure;
+    });
+    const { result } = renderUseAnalytics("ledger-live-desktop", MAC_UA);
+    await waitFor(() => expect(result.current).not.toBeNull());
+
+    result.current.track("button_clicked");
+
+    await waitFor(() =>
+      expect(consoleError).toHaveBeenCalledWith(
+        "Analytics call failed",
+        failure,
+      ),
+    );
+    track.mockReset();
   });
 
   describe("on Ledger Wallet Desktop", () => {
@@ -127,10 +217,12 @@ describe("useAnalytics", () => {
 
       result.current.track("button_clicked", { button: "connect" });
 
-      expect(track).toHaveBeenCalledWith(
-        "button_clicked",
-        { ...desktopProperties, button: "connect" },
-        analyticsOptions,
+      await waitFor(() =>
+        expect(track).toHaveBeenCalledWith(
+          "button_clicked",
+          { ...desktopProperties, button: "connect" },
+          analyticsOptions,
+        ),
       );
     });
 
@@ -140,11 +232,13 @@ describe("useAnalytics", () => {
 
       result.current.page("Connect", { source: "home" });
 
-      expect(page).toHaveBeenCalledWith(
-        "Wallet Connect v2",
-        "Connect",
-        { ...desktopProperties, source: "home" },
-        analyticsOptions,
+      await waitFor(() =>
+        expect(page).toHaveBeenCalledWith(
+          "Wallet Connect v2",
+          "Connect",
+          { ...desktopProperties, source: "home" },
+          analyticsOptions,
+        ),
       );
     });
   });
@@ -174,10 +268,12 @@ describe("useAnalytics", () => {
 
       result.current.track("button_clicked");
 
-      expect(track).toHaveBeenCalledWith(
-        "button_clicked",
-        mobileProperties,
-        analyticsOptions,
+      await waitFor(() =>
+        expect(track).toHaveBeenCalledWith(
+          "button_clicked",
+          mobileProperties,
+          analyticsOptions,
+        ),
       );
     });
 
@@ -187,25 +283,165 @@ describe("useAnalytics", () => {
 
       result.current.page("Connect");
 
-      expect(page).toHaveBeenCalledWith(
-        "Wallet Connect v2",
-        "Connect",
-        mobileProperties,
-        analyticsOptions,
+      await waitFor(() =>
+        expect(page).toHaveBeenCalledWith(
+          "Wallet Connect v2",
+          "Connect",
+          mobileProperties,
+          analyticsOptions,
+        ),
       );
     });
   });
+});
 
-  it("sends an unknown platform for other wallets", async () => {
-    const { result } = renderUseAnalytics("other-wallet", MAC_UA);
-    await waitFor(() => expect(result.current).not.toBeNull());
+describe("trackEvent", () => {
+  const getAll = vi.fn<() => unknown[]>();
+  const walletKit = {
+    engine: { signClient: { session: { getAll } } },
+  } as unknown as IWalletKit;
 
-    result.current.track("button_clicked");
+  beforeEach(() => {
+    vi.clearAllMocks();
+    load.mockReturnValue(undefined);
+    getAll.mockReturnValue([{}, {}]);
+    walletInfo.current.name = "ledger-live-desktop";
+    walletInfo.current.tracking = true;
+    userId.current = () => Promise.resolve("user-id");
+    vi.stubEnv("VITE_PUBLIC_SEGMENT_API_KEY_DESKTOP", "desktop-key");
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(MAC_UA);
+  });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("tracks the event with the user properties computed at call time", async () => {
+    await trackEvent(createStore(), walletKit, "session_proposal_expired", {
+      proposal_id: 12,
+    });
+
+    expect(track).toHaveBeenCalledTimes(1);
     expect(track).toHaveBeenCalledWith(
-      "button_clicked",
-      { ...baseProperties, platform: "unknown" },
+      "session_proposal_expired",
+      {
+        ...baseProperties,
+        platform: "desktop",
+        osType: "Darwin",
+        proposal_id: 12,
+      },
       analyticsOptions,
     );
+  });
+
+  it("identifies the user before the first event only", async () => {
+    const store = createStore();
+
+    await trackEvent(store, walletKit, "first");
+    await trackEvent(store, walletKit, "second");
+
+    expect(identify).toHaveBeenCalledTimes(1);
+    expect(identify).toHaveBeenCalledWith(
+      "user-id",
+      expect.objectContaining({ userId: "user-id" }),
+      analyticsOptions,
+    );
+    expect(identify.mock.invocationCallOrder[0]).toBeLessThan(
+      track.mock.invocationCallOrder[0],
+    );
+    expect(track).toHaveBeenCalledTimes(2);
+  });
+
+  it("identifies again when the user id changes", async () => {
+    const store = createStore();
+
+    await trackEvent(store, walletKit, "first");
+    userId.current = () => Promise.resolve("other-user");
+    const otherStore = createStore();
+    await trackEvent(otherStore, walletKit, "second");
+
+    expect(identify).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads the live sessions count on each call", async () => {
+    const store = createStore();
+
+    await trackEvent(store, walletKit, "first");
+    getAll.mockReturnValue([{}, {}, {}]);
+    await trackEvent(store, walletKit, "second");
+
+    expect(track).toHaveBeenNthCalledWith(
+      1,
+      "first",
+      expect.objectContaining({ sessionsConnected: 2 }),
+      analyticsOptions,
+    );
+    expect(track).toHaveBeenNthCalledWith(
+      2,
+      "second",
+      expect.objectContaining({ sessionsConnected: 3 }),
+      analyticsOptions,
+    );
+  });
+
+  it("snapshots the sessions count before waiting for the user id", async () => {
+    let resolveUserId: (id: string) => void = () => undefined;
+    userId.current = () =>
+      new Promise<string>((resolve) => {
+        resolveUserId = resolve;
+      });
+
+    const tracking = trackEvent(createStore(), walletKit, "event");
+    getAll.mockReturnValue([{}]);
+    resolveUserId("user-id");
+    await tracking;
+
+    expect(track).toHaveBeenCalledWith(
+      "event",
+      expect.objectContaining({ sessionsConnected: 2 }),
+      analyticsOptions,
+    );
+  });
+
+  it("lets the event properties override the user properties", async () => {
+    await trackEvent(createStore(), walletKit, "event", { userId: "other" });
+
+    expect(track).toHaveBeenCalledWith(
+      "event",
+      expect.objectContaining({ userId: "other" }),
+      analyticsOptions,
+    );
+  });
+
+  it.each([
+    ["tracking is disabled", () => (walletInfo.current.tracking = false)],
+    [
+      "no write key is configured",
+      () => vi.stubEnv("VITE_PUBLIC_SEGMENT_API_KEY_DESKTOP", ""),
+    ],
+  ])("sends nothing when %s", async (_, setup) => {
+    setup();
+
+    await trackEvent(createStore(), walletKit, "event");
+
+    expect(identify).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  it("logs and swallows a failure to resolve the user id", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const failure = new Error("no user id");
+    userId.current = () => Promise.reject(failure);
+
+    await trackEvent(createStore(), walletKit, "event");
+
+    expect(consoleError).toHaveBeenCalledWith(
+      "Analytics tracking failed",
+      failure,
+    );
+    expect(track).not.toHaveBeenCalled();
   });
 });
