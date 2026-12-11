@@ -18,7 +18,7 @@ import { handleTezosRequest } from "../requestHandlers/Tezos";
 import { handleWalletRequest } from "../requestHandlers/Wallet";
 import { acceptRequest, Errors, rejectRequest } from "../requestHandlers/utils";
 import useAccounts from "../useAccounts";
-import useAnalytics from "../useAnalytics";
+import useLazyAnalytics from "../useLazyAnalytics";
 import useWalletConnect from "../useWalletConnect";
 
 vi.mock("@/store/walletKit.store", async (importOriginal) => {
@@ -95,7 +95,7 @@ vi.mock("../requestHandlers/utils", async (importOriginal) => ({
   rejectRequest: vi.fn(),
 }));
 
-vi.mock("../useAnalytics", () => ({
+vi.mock("../useLazyAnalytics", () => ({
   default: vi.fn(),
 }));
 
@@ -163,7 +163,7 @@ const mockedHandleSolanaRequest = vi.mocked(handleSolanaRequest);
 const mockedHandleTezosRequest = vi.mocked(handleTezosRequest);
 const mockedRejectRequest = vi.mocked(rejectRequest);
 const mockedUseNavigate = vi.mocked(useNavigate);
-const mockedUseAnalytics = vi.mocked(useAnalytics);
+const mockedUseLazyAnalytics = vi.mocked(useLazyAnalytics);
 
 const suiWalletInfo = {
   wallet: {
@@ -297,10 +297,7 @@ describe("useWalletConnect", () => {
     mockedRejectRequest.mockImplementation(actualRejectRequest);
     walletKitMock.respondSessionRequest.mockResolvedValue(undefined);
     analyticsTrackMock.mockReset();
-    mockedUseAnalytics.mockReturnValue({
-      track: analyticsTrackMock,
-      page: vi.fn(),
-    });
+    mockedUseLazyAnalytics.mockReturnValue({ track: analyticsTrackMock });
   });
 
   function mountHook() {
@@ -1295,26 +1292,20 @@ describe("useWalletConnect", () => {
   });
 
   describe("proposal_expire", () => {
-    it("keeps walletKit listeners registered and uses the latest track after track changes", () => {
+    it("keeps walletKit listeners registered across rerenders and tracks the expiry once", () => {
       const { rerender } = mountHook();
       const registrations = walletKitMock.on.mock.calls.length;
-      const latestTrackMock = vi.fn();
-      mockedUseAnalytics.mockReturnValue({
-        track: latestTrackMock,
-        page: vi.fn(),
-      });
 
       rerender();
       walletKitListeners.get("proposal_expire")?.({ id: 12 });
 
       expect(walletKitMock.on).toHaveBeenCalledTimes(registrations);
       expect(walletKitMock.off).not.toHaveBeenCalled();
-      expect(analyticsTrackMock).not.toHaveBeenCalled();
-      expect(latestTrackMock).toHaveBeenCalledWith("session_proposal_expired", {
-        proposal_id: 12,
-        dapp: undefined,
-        url: undefined,
-      });
+      expect(analyticsTrackMock).toHaveBeenCalledTimes(1);
+      expect(analyticsTrackMock).toHaveBeenCalledWith(
+        "session_proposal_expired",
+        { proposal_id: 12, dapp: undefined, url: undefined },
+      );
     });
 
     it("tracks session_proposal_expired without dApp metadata for an unknown id", () => {
@@ -1735,27 +1726,6 @@ describe("useWalletConnect", () => {
       await waitFor(() => {
         expect(mockedHandleEIP155Request).toHaveBeenCalled();
       });
-    });
-
-    it("tracks with the latest analytics context after a rerender", async () => {
-      mockedHandleEIP155Request.mockReturnValue(new Promise(() => undefined));
-      const { rerender } = mountHook();
-      const latestTrackMock = vi.fn<TrackEvent>();
-      mockedUseAnalytics.mockReturnValue({
-        track: latestTrackMock,
-        page: vi.fn(),
-      });
-      rerender();
-
-      emitSignRequest();
-
-      await waitFor(() => {
-        expect(latestTrackMock).toHaveBeenCalledWith(
-          "sign_request_received",
-          requestProperties,
-        );
-      });
-      expect(analyticsTrackMock).not.toHaveBeenCalled();
     });
 
     it("still handles and answers the request when analytics throws", async () => {
