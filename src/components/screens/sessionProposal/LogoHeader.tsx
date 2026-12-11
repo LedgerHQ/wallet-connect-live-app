@@ -55,7 +55,7 @@ export default function LogoHeader({ iconProposer, error }: Props) {
                   borderRadius: "50%",
                   transform: "translateX(-4px)",
                   zIndex: -1,
-                  border: `4px solid ${colors.background.main}`,
+                  border: `4px solid ${colors.constant.black}`,
                 }}
               ></div>
               <img

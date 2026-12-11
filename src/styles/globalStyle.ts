@@ -9,7 +9,7 @@ const GlobalStyle = styled.createGlobalStyle`
 
   body {
     font-family: Inter;
-    background-color: ${({ theme }) => theme.colors.background.main};
+    background-color: ${({ theme }) => theme.colors.constant.black};
   }
 
   * {

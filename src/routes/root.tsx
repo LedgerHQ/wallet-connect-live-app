@@ -41,6 +41,8 @@ const isApplicationDisabled = Boolean(
   import.meta.env.VITE_APPLICATION_DISABLED === "true",
 );
 
+const COLOR_SCHEME = "dark";
+
 type RootSearch = {
   theme: ThemeNames;
   lang: string;
@@ -94,7 +96,9 @@ export const rootRoute = createRootRoute({
     };
   },
   component: function Root() {
-    const { lang, theme, uri, requestId, sessionTopic } = rootRoute.useSearch();
+    // Always dark: the page sits on a black background (LIVE-42475), so the light
+    // palette's black text would be unreadable. `theme` is still accepted in the URL.
+    const { lang, uri, requestId, sessionTopic } = rootRoute.useSearch();
 
     useEffect(() => {
       void i18n.changeLanguage(lang);
@@ -102,8 +106,8 @@ export const rootRoute = createRootRoute({
 
     return (
       <QueryClientProvider client={queryClient}>
-        <StyleProvider selectedPalette={theme} fontsPath="/fonts">
-          <ThemeProvider colorScheme={theme}>
+        <StyleProvider selectedPalette={COLOR_SCHEME} fontsPath="/fonts">
+          <ThemeProvider colorScheme={COLOR_SCHEME}>
             <GlobalStyle />
             <Container>
               <Suspense

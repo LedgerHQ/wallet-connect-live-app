@@ -9,7 +9,7 @@ const WalletConnectContainer = styled.div`
   justify-content: center;
   width: 100%;
   height: 100%;
-  background: ${({ theme }) => theme.colors.background.main};
+  background: ${({ theme }) => theme.colors.constant.black};
 `;
 
 const ButtonsContainer = styled(Flex)`
