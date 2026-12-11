@@ -444,4 +444,37 @@ describe("trackEvent", () => {
     );
     expect(track).not.toHaveBeenCalled();
   });
+
+  it("logs and swallows an asynchronous identify failure without sending the event", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const failure = new Error("identify failed");
+    identify.mockRejectedValue(failure);
+
+    await trackEvent(createStore(), walletKit, "event");
+
+    expect(consoleError).toHaveBeenCalledWith(
+      "Analytics tracking failed",
+      failure,
+    );
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  it("identifies again on the next event after an identify failure", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    identify.mockRejectedValueOnce(new Error("identify failed"));
+    const store = createStore();
+
+    await trackEvent(store, walletKit, "first");
+    await trackEvent(store, walletKit, "second");
+
+    expect(identify).toHaveBeenCalledTimes(2);
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith(
+      "second",
+      expect.anything(),
+      analyticsOptions,
+    );
+  });
 });
