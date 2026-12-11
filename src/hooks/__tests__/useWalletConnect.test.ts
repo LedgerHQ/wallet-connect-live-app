@@ -18,7 +18,7 @@ import { handleTezosRequest } from "../requestHandlers/Tezos";
 import { handleWalletRequest } from "../requestHandlers/Wallet";
 import { acceptRequest, Errors, rejectRequest } from "../requestHandlers/utils";
 import useAccounts from "../useAccounts";
-import useLazyAnalytics from "../useLazyAnalytics";
+import { trackEvent } from "../useAnalytics";
 import useWalletConnect from "../useWalletConnect";
 
 vi.mock("@/store/walletKit.store", async (importOriginal) => {
@@ -95,8 +95,8 @@ vi.mock("../requestHandlers/utils", async (importOriginal) => ({
   rejectRequest: vi.fn(),
 }));
 
-vi.mock("../useLazyAnalytics", () => ({
-  default: vi.fn(),
+vi.mock("../useAnalytics", () => ({
+  trackEvent: vi.fn(),
 }));
 
 vi.mock("notistack", () => ({
@@ -163,7 +163,7 @@ const mockedHandleSolanaRequest = vi.mocked(handleSolanaRequest);
 const mockedHandleTezosRequest = vi.mocked(handleTezosRequest);
 const mockedRejectRequest = vi.mocked(rejectRequest);
 const mockedUseNavigate = vi.mocked(useNavigate);
-const mockedUseLazyAnalytics = vi.mocked(useLazyAnalytics);
+const mockedTrackEvent = vi.mocked(trackEvent);
 
 const suiWalletInfo = {
   wallet: {
@@ -297,7 +297,10 @@ describe("useWalletConnect", () => {
     mockedRejectRequest.mockImplementation(actualRejectRequest);
     walletKitMock.respondSessionRequest.mockResolvedValue(undefined);
     analyticsTrackMock.mockReset();
-    mockedUseLazyAnalytics.mockReturnValue({ track: analyticsTrackMock });
+    mockedTrackEvent.mockImplementation((_store, _walletKit, ...args) => {
+      analyticsTrackMock(...args);
+      return Promise.resolve();
+    });
   });
 
   function mountHook() {

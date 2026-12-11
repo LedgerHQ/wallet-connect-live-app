@@ -63,7 +63,8 @@ import { handleTezosRequest } from "./requestHandlers/Tezos";
 import { Errors, rejectRequest } from "./requestHandlers/utils";
 import { handleWalletRequest } from "./requestHandlers/Wallet";
 import useAccounts from "./useAccounts";
-import useLazyAnalytics from "./useLazyAnalytics";
+import { trackEvent } from "./useAnalytics";
+import type { TrackEvent } from "./requestHandlers/analytics/types";
 import {
   queryKey as pendingProposalsQueryKey,
   useQueryFn as usePendingProposalsQueryFn,
@@ -159,7 +160,12 @@ export default function useWalletConnect() {
 
   const accounts = useAccounts(client);
 
-  const { track } = useLazyAnalytics(walletKit);
+  const track = useCallback<TrackEvent>(
+    (...args) => {
+      void trackEvent(jotaiStore, walletKit, ...args);
+    },
+    [jotaiStore, walletKit],
+  );
   // Topics of the sessions the dApp deleted, so their pending requests stop signing.
   const deletedTopicsRef = useRef(new Set<string>());
   const {

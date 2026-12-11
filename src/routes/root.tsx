@@ -40,6 +40,17 @@ const isApplicationDisabled = Boolean(
   import.meta.env.VITE_APPLICATION_DISABLED === "true",
 );
 
+const rootLoader = (
+  <Flex
+    alignItems="center"
+    justifyContent="center"
+    flexDirection="column"
+    flex={1}
+  >
+    <ProgressLoader infinite showPercentage={false} />
+  </Flex>
+);
+
 type RootSearch = {
   theme: ThemeNames;
   lang: string;
@@ -104,18 +115,7 @@ export const rootRoute = createRootRoute({
         <StyleProvider selectedPalette={theme} fontsPath="/fonts">
           <GlobalStyle />
           <Container>
-            <Suspense
-              fallback={
-                <Flex
-                  alignItems="center"
-                  justifyContent="center"
-                  flexDirection="column"
-                  flex={1}
-                >
-                  <ProgressLoader infinite showPercentage={false} />
-                </Flex>
-              }
-            >
+            <Suspense fallback={rootLoader}>
               <ErrorBoundary fallback={<ErrorFallback />}>
                 {isApplicationDisabled ? (
                   <ApplicationDisabled />
@@ -133,7 +133,9 @@ export const rootRoute = createRootRoute({
                       initialRequestId={requestId}
                       initialSessionTopic={sessionTopic}
                     />
-                    <Outlet />
+                    <Suspense fallback={rootLoader}>
+                      <Outlet />
+                    </Suspense>
                   </SnackbarProvider>
                 )}
               </ErrorBoundary>
