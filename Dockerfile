@@ -36,8 +36,8 @@ RUN --mount=type=secret,id=sentry_auth_token,required=false \
 # digest so rebuilds are reproducible. When bumping, take the digest of the
 # multi-arch index for the tag below and update this comment with it.
 # The image moved from nginxinc/ (no longer maintained, stuck at 1.31.7) to nginx/.
-# Tag: nginx/nginx-unprivileged:1.31.10-alpine
-FROM jfrog.ledgerlabs.net/ossproxy-oci-proxy-dockerio/nginx/nginx-unprivileged@sha256:86628f2c9eaa5e84e3b98d25e26563c4a4f9b0ead9cf5656da4731d86e0621de
+# Tag: nginx/nginx-unprivileged:1.31.11-alpine
+FROM jfrog.ledgerlabs.net/ossproxy-oci-proxy-dockerio/nginx/nginx-unprivileged@sha256:0f745d7ec5cb09d75655840bbb697623f07feff3a35c5d9125c2275639c5bf55
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
