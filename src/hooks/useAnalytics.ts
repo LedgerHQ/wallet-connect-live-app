@@ -52,13 +52,18 @@ export const analyticsAtom = atom((get) => {
 
 const identifiedUsers = new WeakMap<AnalyticsBrowser, string>();
 
-function identifyUser(
+async function identifyUser(
   analytics: AnalyticsBrowser,
   userId: string,
   userProperties: ReturnType<typeof buildUserProperties>,
 ) {
   identifiedUsers.set(analytics, userId);
-  return analytics.identify(userId, userProperties, analyticsOptions);
+  try {
+    return await analytics.identify(userId, userProperties, analyticsOptions);
+  } catch (error) {
+    identifiedUsers.delete(analytics);
+    throw error;
+  }
 }
 
 function sendWhenEnabled(
@@ -129,7 +134,7 @@ export async function trackEvent(
       ),
     });
     if (identifiedUsers.get(analytics) !== userId) {
-      void identifyUser(analytics, userId, userProperties);
+      await identifyUser(analytics, userId, userProperties);
     }
     await analytics.track(
       eventName,
