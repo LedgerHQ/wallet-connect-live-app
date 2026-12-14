@@ -22,7 +22,8 @@ type PropsTheme = {
 };
 
 const twentyFourHoursInMs = 1000 * 60 * 60 * 24;
-const queryClient = new QueryClient({
+/** Shared by every render: clear it between tests whose queries must not see each other. */
+export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       // refetchOnWindowFocus: false,
