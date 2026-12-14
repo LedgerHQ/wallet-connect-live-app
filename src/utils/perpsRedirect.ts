@@ -94,6 +94,15 @@ function getHostname(url: string | undefined): string | undefined {
   }
 }
 
+/** The origin WalletConnect verified when there is one, the URL the dApp declares otherwise. */
+export function getTrustedDappUrl(
+  dappUrl: string,
+  verifyContext: Verify.Context | undefined,
+): string {
+  const verified = verifyContext?.verified;
+  return verified?.validation === "VALID" ? verified.origin : dappUrl;
+}
+
 /**
  * Trusts the domain WalletConnect verified over the one the dApp declares, and never matches
  * a dApp flagged as a scam, nor one whose declared URL WalletConnect found to be wrong.
@@ -106,11 +115,7 @@ export function isRedirectedDapp(
   const verified = verifyContext?.verified;
   if (verified?.isScam || verified?.validation === "INVALID") return false;
 
-  const hostname =
-    verified?.validation === "VALID"
-      ? getHostname(verified.origin)
-      : getHostname(dappUrl);
-
+  const hostname = getHostname(getTrustedDappUrl(dappUrl, verifyContext));
   return hostname !== undefined && dappDomains.includes(hostname);
 }
 

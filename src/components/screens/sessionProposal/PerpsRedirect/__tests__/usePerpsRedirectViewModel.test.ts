@@ -13,10 +13,19 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { createStore } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  PERPS_REDIRECT_EVENTS,
   perpsRedirectDismissedAtom,
   perpsRedirectQueryKey,
   usePerpsRedirectViewModel,
 } from "../usePerpsRedirectViewModel";
+
+const track = vi.hoisted(() =>
+  vi.fn<(event: string, properties?: Record<string, unknown>) => void>(),
+);
+
+vi.mock("@/hooks/useAnalytics", () => ({
+  default: () => ({ track, page: vi.fn() }),
+}));
 
 vi.mock("@/store/wallet-api.store", async () => {
   const { atom } = await import("jotai");
@@ -58,6 +67,16 @@ const hyperliquidProposal = {
     },
   },
 } as ProposalTypes.Struct;
+
+function withDappUrl(url: string) {
+  return {
+    ...hyperliquidProposal,
+    proposer: {
+      ...hyperliquidProposal.proposer,
+      metadata: { ...hyperliquidProposal.proposer.metadata, url },
+    },
+  } as ProposalTypes.Struct;
+}
 
 // Another Hyperliquid proposal, as when the dApp asks again.
 const nextHyperliquidProposal = {
@@ -369,5 +388,113 @@ describe("usePerpsRedirectViewModel", () => {
       expect(store.get(perpsRedirectDismissedAtom)).toBe(true),
     );
     expect(result.current.variant).toBe("banner");
+  });
+
+  describe("analytics", () => {
+    const trackedEvents = () => track.mock.calls.map(([event]) => event);
+
+    it.each(["banner", "modal"] as const)(
+      "tracks one view of the %s, with its variant and the dApp origin",
+      async (variant) => {
+        givenFlags(variant);
+        const proposal = withDappUrl(
+          "https://app.hyperliquid.xyz/trade?address=0xabc#positions",
+        );
+        const { result, rerender } = render(proposal);
+        await waitFor(() => expect(result.current.variant).toBe(variant));
+        rerender({ proposal });
+
+        expect(track).toHaveBeenCalledTimes(1);
+        expect(track).toHaveBeenCalledWith(PERPS_REDIRECT_EVENTS.viewed, {
+          variant,
+          dapp: hyperliquidProposal.proposer.metadata.name,
+          url: "https://app.hyperliquid.xyz",
+          page: "Wallet Connect Session Request",
+        });
+      },
+    );
+
+    it("leaves the URL out for an allowlisted custom-scheme URL, which has no origin", async () => {
+      givenFlags("banner");
+      const { result } = render(
+        withDappUrl("walletconnect://app.hyperliquid.xyz/trade"),
+      );
+      await waitFor(() => expect(result.current.variant).toBe("banner"));
+
+      expect(track).toHaveBeenCalledWith(
+        PERPS_REDIRECT_EVENTS.viewed,
+        expect.objectContaining({ url: undefined }),
+      );
+      expect(track.mock.calls[0][1]).not.toHaveProperty("url", "null");
+    });
+
+    it("tracks the origin WalletConnect verified over the declared URL", async () => {
+      givenFlags("banner");
+      store.set(verifyContextByRequestAtom as never, {
+        [`proposal:${hyperliquidProposal.id}`]: {
+          verified: {
+            origin: "https://app.hyperliquid.xyz",
+            validation: "VALID",
+            isScam: false,
+          },
+        },
+      });
+      const { result } = render(sessionProposal as ProposalTypes.Struct);
+      await waitFor(() => expect(result.current.variant).toBe("banner"));
+
+      expect(track).toHaveBeenCalledWith(
+        PERPS_REDIRECT_EVENTS.viewed,
+        expect.objectContaining({ url: "https://app.hyperliquid.xyz" }),
+      );
+    });
+
+    it("tracks nothing for another dApp", async () => {
+      givenFlags("banner");
+      const { result } = render(sessionProposal as ProposalTypes.Struct);
+
+      await waitForConfig(result);
+      expect(track).not.toHaveBeenCalled();
+    });
+
+    it.each(["banner", "modal"] as const)(
+      "tracks the CTA click on the %s",
+      async (variant) => {
+        givenFlags(variant);
+        const { result } = render();
+        await waitFor(() => expect(result.current.variant).toBe(variant));
+
+        act(() => result.current.onExplore());
+
+        expect(trackedEvents()).toEqual([
+          PERPS_REDIRECT_EVENTS.viewed,
+          PERPS_REDIRECT_EVENTS.ctaClicked,
+        ]);
+        expect(track).toHaveBeenLastCalledWith(
+          PERPS_REDIRECT_EVENTS.ctaClicked,
+          expect.objectContaining({ variant }),
+        );
+      },
+    );
+
+    it("tracks one dismissal of the modal, even when closed twice", async () => {
+      givenFlags("modal");
+      const { result } = render();
+      await waitFor(() => expect(result.current.variant).toBe("modal"));
+      const { onDismiss } = result.current;
+
+      act(() => {
+        onDismiss();
+        onDismiss();
+      });
+
+      expect(trackedEvents()).toEqual([
+        PERPS_REDIRECT_EVENTS.viewed,
+        PERPS_REDIRECT_EVENTS.dismissed,
+      ]);
+      expect(track).toHaveBeenLastCalledWith(
+        PERPS_REDIRECT_EVENTS.dismissed,
+        expect.objectContaining({ variant: "modal" }),
+      );
+    });
   });
 });
