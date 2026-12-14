@@ -4,14 +4,18 @@ import type { IWalletKit } from "@reown/walletkit";
 import { createStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { identify, track, page, load, walletInfo, userId } = vi.hoisted(() => ({
-  identify: vi.fn(),
-  track: vi.fn(),
-  page: vi.fn(),
-  load: vi.fn(),
-  walletInfo: { current: { name: "ledger-live-desktop", tracking: true } },
-  userId: { current: (): Promise<string> => Promise.resolve("user-id") },
-}));
+const { identify, track, page, load, walletInfo, userId, captureException } =
+  vi.hoisted(() => ({
+    captureException: vi.fn(),
+    identify: vi.fn(),
+    track: vi.fn(),
+    page: vi.fn(),
+    load: vi.fn(),
+    walletInfo: { current: { name: "ledger-live-desktop", tracking: true } },
+    userId: { current: (): Promise<string> => Promise.resolve("user-id") },
+  }));
+
+vi.mock("@sentry/react", () => ({ captureException }));
 
 vi.mock("@segment/analytics-next", () => ({
   AnalyticsBrowser: vi.fn(() => ({ identify, track, page, load })),
@@ -148,10 +152,7 @@ describe("useAnalytics", () => {
   });
 
   describe("when segment fails to load", () => {
-    it("logs the failure and sends nothing", async () => {
-      const consoleError = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => undefined);
+    it("reports the failure and sends nothing", async () => {
       const failure = new Error("blocked");
       load.mockRejectedValue(failure);
       const { result } = renderUseAnalytics("ledger-live-desktop", MAC_UA);
@@ -160,20 +161,14 @@ describe("useAnalytics", () => {
       result.current.track("button_clicked");
 
       await waitFor(() =>
-        expect(consoleError).toHaveBeenCalledWith(
-          "Analytics initialization failed",
-          failure,
-        ),
+        expect(captureException).toHaveBeenCalledWith(failure),
       );
       await flushPromises();
       expect(track).not.toHaveBeenCalled();
     });
   });
 
-  it("logs a failure to send an event", async () => {
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
+  it("reports a failure to send an event", async () => {
     const failure = new Error("send failed");
     track.mockImplementation(() => {
       throw failure;
@@ -183,12 +178,7 @@ describe("useAnalytics", () => {
 
     result.current.track("button_clicked");
 
-    await waitFor(() =>
-      expect(consoleError).toHaveBeenCalledWith(
-        "Analytics call failed",
-        failure,
-      ),
-    );
+    await waitFor(() => expect(captureException).toHaveBeenCalledWith(failure));
     track.mockReset();
   });
 
@@ -429,40 +419,27 @@ describe("trackEvent", () => {
     expect(track).not.toHaveBeenCalled();
   });
 
-  it("logs and swallows a failure to resolve the user id", async () => {
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
+  it("reports and swallows a failure to resolve the user id", async () => {
     const failure = new Error("no user id");
     userId.current = () => Promise.reject(failure);
 
     await trackEvent(createStore(), walletKit, "event");
 
-    expect(consoleError).toHaveBeenCalledWith(
-      "Analytics tracking failed",
-      failure,
-    );
+    expect(captureException).toHaveBeenCalledWith(failure);
     expect(track).not.toHaveBeenCalled();
   });
 
-  it("logs and swallows an asynchronous identify failure without sending the event", async () => {
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
+  it("reports and swallows an asynchronous identify failure without sending the event", async () => {
     const failure = new Error("identify failed");
     identify.mockRejectedValue(failure);
 
     await trackEvent(createStore(), walletKit, "event");
 
-    expect(consoleError).toHaveBeenCalledWith(
-      "Analytics tracking failed",
-      failure,
-    );
+    expect(captureException).toHaveBeenCalledWith(failure);
     expect(track).not.toHaveBeenCalled();
   });
 
   it("identifies again on the next event after an identify failure", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
     identify.mockRejectedValueOnce(new Error("identify failed"));
     const store = createStore();
 

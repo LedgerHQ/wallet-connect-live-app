@@ -5,6 +5,7 @@ import {
   type PlatformProperties,
 } from "@/utils/platform.util";
 import { AnalyticsBrowser } from "@segment/analytics-next";
+import * as Sentry from "@sentry/react";
 import type { IWalletKit } from "@reown/walletkit";
 import { atom, useAtomValue, type createStore } from "jotai";
 import { useCallback, useEffect, useMemo } from "react";
@@ -22,7 +23,7 @@ export const analyticsAtom = atom((get) => {
   // Using .then instead of await to return instantly the analytics object
   // And not wait for the infos before allowing the user to move in the UI
   // Then load analytics only once when we get the infos
-  const enabled = get(walletInfoAtom)
+  const isTrackingEnabled = get(walletInfoAtom)
     .then(async ({ wallet: { name }, tracking }) => {
       let writeKey: string | undefined;
       if (name === "ledger-live-desktop") {
@@ -39,7 +40,7 @@ export const analyticsAtom = atom((get) => {
       return true;
     })
     .catch((error: unknown) => {
-      console.error("Analytics initialization failed", error);
+      Sentry.captureException(error);
       return false;
     });
 
@@ -47,7 +48,7 @@ export const analyticsAtom = atom((get) => {
   // Not sure what's happening, it's going to the implemented type of the base class `AnalyticsBuffered`
   // And then always shows `[Analytics, Context]` as the type when get the value with `useAtomValue`
   // Maybe related to the way jotai types the hook with the promise
-  return [analytics, enabled] as const;
+  return [analytics, isTrackingEnabled] as const;
 });
 
 const identifiedUsers = new WeakMap<AnalyticsBrowser, string>();
@@ -66,14 +67,14 @@ async function identifyUser(
   }
 }
 
-function sendWhenEnabled(
-  enabled: Promise<boolean>,
-  send: () => Promise<unknown> | void,
+function runIfTrackingEnabled(
+  isTrackingEnabled: Promise<boolean>,
+  action: () => Promise<unknown> | void,
 ) {
-  void enabled
-    .then((isEnabled) => (isEnabled ? send() : undefined))
+  void isTrackingEnabled
+    .then((isEnabled) => (isEnabled ? action() : undefined))
     .catch((error: unknown) => {
-      console.error("Analytics call failed", error);
+      Sentry.captureException(error);
     });
 }
 
@@ -101,7 +102,7 @@ export function buildUserProperties({
  * The sessions count is read before waiting for anything so it describes the state when the event occurred,
  * and the user is identified before the first event so it is attributed to them.
  *
- * Fire and forget: failures are logged, never thrown.
+ * Fire and forget: failures are reported to Sentry, never thrown.
  *
  * @param store - Jotai store holding the analytics, user id and wallet info atoms.
  * @param walletKit - WalletKit instance, read for the number of connected sessions.
@@ -116,9 +117,9 @@ export async function trackEvent(
 ) {
   const sessionsConnected = walletKit.engine.signClient.session.getAll().length;
   try {
-    const [analytics, enabled] = store.get(analyticsAtom);
+    const [analytics, isTrackingEnabled] = store.get(analyticsAtom);
     const [isEnabled, userId, walletInfo] = await Promise.all([
-      enabled,
+      isTrackingEnabled,
       store.get(walletUserIdAtom),
       store.get(walletInfoAtom),
     ]);
@@ -142,7 +143,7 @@ export async function trackEvent(
       analyticsOptions,
     );
   } catch (error) {
-    console.error("Analytics tracking failed", error);
+    Sentry.captureException(error);
   }
 }
 
@@ -163,7 +164,7 @@ export async function trackEvent(
  * The user is identified with these user properties whenever they change.
  */
 export default function useAnalytics() {
-  const [analytics, enabled] = useAtomValue(analyticsAtom);
+  const [analytics, isTrackingEnabled] = useAtomValue(analyticsAtom);
   const userId = useAtomValue(walletUserIdAtom);
   const walletInfo = useAtomValue(walletInfoAtom);
   const walletKit = useAtomValue(walletKitAtom);
@@ -184,10 +185,10 @@ export default function useAnalytics() {
   );
 
   useEffect(() => {
-    sendWhenEnabled(enabled, () =>
+    runIfTrackingEnabled(isTrackingEnabled, () =>
       identifyUser(analytics, userId, userProperties),
     );
-  }, [analytics, enabled, userId, userProperties]);
+  }, [analytics, isTrackingEnabled, userId, userProperties]);
 
   const track = useCallback(
     (eventName: string, eventProperties?: Record<string, unknown>) => {
@@ -195,11 +196,11 @@ export default function useAnalytics() {
         ...userProperties,
         ...eventProperties,
       };
-      sendWhenEnabled(enabled, () =>
+      runIfTrackingEnabled(isTrackingEnabled, () =>
         analytics.track(eventName, allProperties, analyticsOptions),
       );
     },
-    [analytics, enabled, userProperties],
+    [analytics, isTrackingEnabled, userProperties],
   );
 
   const page = useCallback(
@@ -208,11 +209,11 @@ export default function useAnalytics() {
         ...userProperties,
         ...eventProperties,
       };
-      sendWhenEnabled(enabled, () =>
+      runIfTrackingEnabled(isTrackingEnabled, () =>
         analytics.page(APP_NAME, pageName, allProperties, analyticsOptions),
       );
     },
-    [analytics, enabled, userProperties],
+    [analytics, isTrackingEnabled, userProperties],
   );
 
   return useMemo(
