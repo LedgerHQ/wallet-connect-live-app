@@ -1,6 +1,7 @@
 import { Container } from "@/styles/styles";
 import { Logo } from "@/icons/LedgerLiveLogo";
 import LogoContainer from "@/components/atoms/logoContainers/LedgerLogoContainer";
+import { useEffect, useState } from "react";
 import { useTheme } from "styled-components";
 import { Flex } from "@ledgerhq/react-ui";
 import {
@@ -14,6 +15,11 @@ type Props = {
 };
 export default function LogoHeader({ iconProposer, error }: Props) {
   const { colors } = useTheme();
+  const [hasImageError, setHasImageError] = useState(false);
+
+  useEffect(() => {
+    setHasImageError(false);
+  }, [iconProposer]);
 
   if (iconProposer) {
     return (
@@ -58,15 +64,27 @@ export default function LogoHeader({ iconProposer, error }: Props) {
                   border: `4px solid ${colors.background.main}`,
                 }}
               ></div>
-              <img
-                src={iconProposer}
-                alt="Picture of the proposer"
-                width={50}
-                style={{
-                  borderRadius: "50%",
-                }}
-                height={50}
-              />
+              {hasImageError ? (
+                <WalletConnectMedium
+                  size={30}
+                  style={{
+                    borderRadius: "50%",
+                    backgroundColor: colors.background.drawer,
+                    color: colors.neutral.c100,
+                  }}
+                />
+              ) : (
+                <img
+                  src={iconProposer}
+                  alt="Picture of the proposer"
+                  width={50}
+                  onError={() => setHasImageError(true)}
+                  style={{
+                    borderRadius: "50%",
+                  }}
+                  height={50}
+                />
+              )}
             </LogoContainer>
           </Flex>
         </Flex>

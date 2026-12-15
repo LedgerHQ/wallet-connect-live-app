@@ -1,5 +1,6 @@
 import { tryDecodeURI } from "@/utils/image";
 import { WalletConnectMedium } from "@ledgerhq/react-ui/assets/icons";
+import { useEffect, useState } from "react";
 import { useTheme } from "styled-components";
 
 type Props = {
@@ -7,6 +8,11 @@ type Props = {
 };
 export const ImageWithPlaceholder = ({ icon }: Props) => {
   const { colors } = useTheme();
+  const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [icon]);
 
   if (!icon) {
     return null;
@@ -14,10 +20,11 @@ export const ImageWithPlaceholder = ({ icon }: Props) => {
 
   const iconImage = tryDecodeURI(icon);
 
-  return iconImage ? (
+  return iconImage && !hasError ? (
     <img
       src={iconImage}
       alt="Picture of the proposer"
+      onError={() => setHasError(true)}
       width={32}
       style={{
         borderRadius: "8px",
@@ -26,7 +33,7 @@ export const ImageWithPlaceholder = ({ icon }: Props) => {
     />
   ) : (
     <WalletConnectMedium
-      size={30}
+      size={32}
       style={{
         borderRadius: "8px",
         backgroundColor: colors.background.drawer,
