@@ -320,15 +320,15 @@ describe("useAnalytics", () => {
 });
 
 describe("trackEvent", () => {
-  const getAll = vi.fn<() => unknown[]>();
-  const walletKit = {
-    engine: { signClient: { session: { getAll } } },
-  } as unknown as IWalletKit;
+  const getActiveSessions = vi.fn<() => Record<string, unknown>>();
+  const walletKit = { getActiveSessions } as unknown as IWalletKit;
+  const sessions = (count: number) =>
+    Object.fromEntries(Array.from({ length: count }, (_, i) => [`t${i}`, {}]));
 
   beforeEach(() => {
     vi.clearAllMocks();
     load.mockReturnValue(undefined);
-    getAll.mockReturnValue([{}, {}]);
+    getActiveSessions.mockReturnValue(sessions(2));
     walletInfo.current.name = "ledger-live-desktop";
     walletInfo.current.tracking = true;
     userId.current = () => Promise.resolve("user-id");
@@ -392,7 +392,7 @@ describe("trackEvent", () => {
     const store = createStore();
 
     await trackEvent(store, walletKit, "first");
-    getAll.mockReturnValue([{}, {}, {}]);
+    getActiveSessions.mockReturnValue(sessions(3));
     await trackEvent(store, walletKit, "second");
 
     expect(track).toHaveBeenNthCalledWith(
@@ -417,7 +417,7 @@ describe("trackEvent", () => {
       });
 
     const tracking = trackEvent(createStore(), walletKit, "event");
-    getAll.mockReturnValue([{}]);
+    getActiveSessions.mockReturnValue(sessions(1));
     resolveUserId("user-id");
     await tracking;
 
@@ -426,6 +426,20 @@ describe("trackEvent", () => {
       expect.objectContaining({ sessionsConnected: 2 }),
       analyticsOptions,
     );
+  });
+
+  it("reports to Sentry and sends nothing when reading the sessions throws", async () => {
+    const error = new Error("sessions failure");
+    getActiveSessions.mockImplementation(() => {
+      throw error;
+    });
+
+    await expect(
+      trackEvent(createStore(), walletKit, "event"),
+    ).resolves.toBeUndefined();
+
+    expect(captureException).toHaveBeenCalledWith(error);
+    expect(track).not.toHaveBeenCalled();
   });
 
   it("lets the event properties override the user properties", async () => {

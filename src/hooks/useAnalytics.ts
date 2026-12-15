@@ -184,8 +184,8 @@ export async function trackEvent(
   eventName: string,
   eventProperties?: Record<string, unknown>,
 ) {
-  const sessionsConnected = walletKit.engine.signClient.session.getAll().length;
   try {
+    const sessionsConnected = Object.keys(walletKit.getActiveSessions()).length;
     const { clientPromise } = store.get(analyticsAtom);
     const [userId, walletInfo] = await Promise.all([
       store.get(walletUserIdAtom),
