@@ -30,7 +30,7 @@ RUN --mount=type=secret,id=sentry_auth_token,required=false \
       SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth_token)"; \
       export SENTRY_AUTH_TOKEN; \
     fi; \
-    pnpm build
+    NODE_OPTIONS=--max-old-space-size=4096 pnpm build
 
 # nginx-unprivileged runs as non-root (uid 101) and listens on 8080. Pinned by
 # digest so rebuilds are reproducible. When bumping, take the digest of the
