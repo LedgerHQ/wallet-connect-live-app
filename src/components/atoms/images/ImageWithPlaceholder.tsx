@@ -33,7 +33,7 @@ export const ImageWithPlaceholder = ({ icon }: Props) => {
     />
   ) : (
     <WalletConnectMedium
-      size={30}
+      size={32}
       style={{
         borderRadius: "8px",
         backgroundColor: colors.background.drawer,
