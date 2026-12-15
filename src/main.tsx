@@ -4,6 +4,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import * as Sentry from "@sentry/react";
 import { router } from "./router";
 import "@/i18n";
+import "@/styles/tailwind.css";
 
 declare module "@tanstack/react-router" {
   // eslint-disable-next-line @typescript-eslint/consistent-type-definitions
