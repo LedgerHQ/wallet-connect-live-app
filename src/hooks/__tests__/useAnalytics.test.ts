@@ -168,6 +168,40 @@ describe("useAnalytics", () => {
     });
   });
 
+  it("waits for the pending identification before sending an event", async () => {
+    let resolveIdentify: () => void = () => undefined;
+    identify.mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveIdentify = resolve;
+      }),
+    );
+    const { result } = renderUseAnalytics("ledger-live-desktop", MAC_UA);
+    await waitFor(() => expect(identify).toHaveBeenCalledTimes(1));
+
+    result.current.track("button_clicked");
+    result.current.page("Connect");
+    await flushPromises();
+
+    expect(track).not.toHaveBeenCalled();
+    expect(page).not.toHaveBeenCalled();
+
+    resolveIdentify();
+
+    await waitFor(() => expect(track).toHaveBeenCalledTimes(1));
+    expect(page).toHaveBeenCalledTimes(1);
+    identify.mockReset();
+  });
+
+  it("reports a failure to identify the user", async () => {
+    const failure = new Error("identify failed");
+    identify.mockRejectedValue(failure);
+
+    renderUseAnalytics("ledger-live-desktop", MAC_UA);
+
+    await waitFor(() => expect(captureException).toHaveBeenCalledWith(failure));
+    identify.mockReset();
+  });
+
   it("reports a failure to send an event", async () => {
     const failure = new Error("send failed");
     track.mockImplementation(() => {
@@ -437,6 +471,53 @@ describe("trackEvent", () => {
 
     expect(captureException).toHaveBeenCalledWith(failure);
     expect(track).not.toHaveBeenCalled();
+  });
+
+  it("does not send a second event before the first identification completes", async () => {
+    let resolveIdentify: () => void = () => undefined;
+    identify.mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveIdentify = resolve;
+      }),
+    );
+    const store = createStore();
+
+    const first = trackEvent(store, walletKit, "first");
+    const second = trackEvent(store, walletKit, "second");
+    await flushPromises();
+
+    expect(identify).toHaveBeenCalledTimes(1);
+    expect(track).not.toHaveBeenCalled();
+
+    resolveIdentify();
+    await Promise.all([first, second]);
+
+    expect(track.mock.calls.map((call: unknown[]) => call[0])).toEqual([
+      "first",
+      "second",
+    ]);
+  });
+
+  it("does not send a concurrent event when the identification fails", async () => {
+    let rejectIdentify: (error: Error) => void = () => undefined;
+    identify.mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        rejectIdentify = reject;
+      }),
+    );
+    const store = createStore();
+
+    const first = trackEvent(store, walletKit, "first");
+    const second = trackEvent(store, walletKit, "second");
+    await flushPromises();
+    rejectIdentify(new Error("identify failed"));
+    await Promise.all([first, second]);
+
+    expect(track).not.toHaveBeenCalledWith(
+      "second",
+      expect.anything(),
+      analyticsOptions,
+    );
   });
 
   it("identifies again on the next event after an identify failure", async () => {

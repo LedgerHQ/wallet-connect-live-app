@@ -19,11 +19,13 @@ const version = import.meta.env.VITE_APP_VERSION;
 export const analyticsAtom = atom((get) => {
   const analytics = new AnalyticsBrowser();
 
-  // Resolves with whether events must be sent: tracking is consented, a write key exists and the SDK loaded.
-  // Using .then instead of await to return instantly the analytics object
+  // Resolves with the loaded client in a box (AnalyticsBrowser is thenable, so it cannot be resolved directly),
+  // or null when events must not be sent:
+  // tracking is not consented, no write key exists or the SDK failed to load.
+  // Using .then instead of await to return instantly the atom value
   // And not wait for the infos before allowing the user to move in the UI
   // Then load analytics only once when we get the infos
-  const isTrackingEnabled = get(walletInfoAtom)
+  const clientPromise = get(walletInfoAtom)
     .then(async ({ wallet: { name }, tracking }) => {
       let writeKey: string | undefined;
       if (name === "ledger-live-desktop") {
@@ -33,49 +35,116 @@ export const analyticsAtom = atom((get) => {
       }
 
       if (!tracking || !writeKey) {
-        return false;
+        return null;
       }
 
       await analytics.load({ writeKey });
-      return true;
+      return { client: analytics };
     })
     .catch((error: unknown) => {
       Sentry.captureException(error);
-      return false;
+      return null;
     });
 
-  // We have to return in an array or object to get the correct type in the end
-  // Not sure what's happening, it's going to the implemented type of the base class `AnalyticsBuffered`
-  // And then always shows `[Analytics, Context]` as the type when get the value with `useAtomValue`
-  // Maybe related to the way jotai types the hook with the promise
-  return [analytics, isTrackingEnabled] as const;
+  // The promise is wrapped in an object so that jotai does not unwrap it and suspend on it
+  return { clientPromise };
 });
 
-const identifiedUsers = new WeakMap<AnalyticsBrowser, string>();
+type AnalyticsClient = AnalyticsBrowser;
+type ClientPromise = Promise<{ client: AnalyticsClient } | null>;
+type UserProperties = ReturnType<typeof buildUserProperties>;
 
-async function identifyUser(
-  analytics: AnalyticsBrowser,
+const identifications = new WeakMap<
+  AnalyticsClient,
+  { userId: string; promise: Promise<unknown> }
+>();
+
+async function callIdentify(
+  client: AnalyticsClient,
   userId: string,
-  userProperties: ReturnType<typeof buildUserProperties>,
+  userProperties: UserProperties,
 ) {
-  identifiedUsers.set(analytics, userId);
-  try {
-    return await analytics.identify(userId, userProperties, analyticsOptions);
-  } catch (error) {
-    identifiedUsers.delete(analytics);
+  return client.identify(userId, userProperties, analyticsOptions);
+}
+
+function identify(
+  client: AnalyticsClient,
+  userId: string,
+  userProperties: UserProperties,
+  refresh: boolean,
+) {
+  const current = identifications.get(client);
+  if (!refresh && current?.userId === userId) {
+    return current.promise;
+  }
+  const promise: Promise<unknown> = callIdentify(
+    client,
+    userId,
+    userProperties,
+  ).catch((error: unknown) => {
+    if (identifications.get(client)?.promise === promise) {
+      identifications.delete(client);
+    }
     throw error;
+  });
+  identifications.set(client, { userId, promise });
+  return promise;
+}
+
+async function ensureIdentified(
+  clientPromise: ClientPromise,
+  userId: string,
+  userProperties: UserProperties,
+  refresh: boolean,
+) {
+  const loaded = await clientPromise;
+  if (!loaded) {
+    return null;
+  }
+  await identify(loaded.client, userId, userProperties, refresh);
+  return loaded;
+}
+
+/**
+ * Single entry point of every analytics event. Waits for the client to be ready, then for the identification
+ * of the user (started if needed), and only then runs `send`. Nothing is sent when tracking is disabled,
+ * the SDK failed to load or the identification failed. Failures are reported to Sentry, never thrown.
+ */
+async function sendAnalytics(
+  clientPromise: ClientPromise,
+  userId: string,
+  userProperties: UserProperties,
+  send: (client: AnalyticsClient) => Promise<unknown> | void,
+) {
+  try {
+    const loaded = await ensureIdentified(
+      clientPromise,
+      userId,
+      userProperties,
+      false,
+    );
+    if (loaded) {
+      await send(loaded.client);
+    }
+  } catch (error) {
+    Sentry.captureException(error);
   }
 }
 
-function runIfTrackingEnabled(
-  isTrackingEnabled: Promise<boolean>,
-  action: () => Promise<unknown> | void,
+/**
+ * Identifies the user again with the given properties, even if already identified.
+ * Does nothing when tracking is disabled or the SDK failed to load. Failures are reported to Sentry, never thrown.
+ */
+async function refreshIdentity(
+  clientPromise: ClientPromise,
+  userId: string,
+  userProperties: UserProperties,
 ) {
-  void isTrackingEnabled
-    .then((isEnabled) => (isEnabled ? action() : undefined))
-    .catch((error: unknown) => {
-      Sentry.captureException(error);
-    });
+  try {
+    await ensureIdentified(clientPromise, userId, userProperties, true);
+  } catch (error) {
+    Sentry.captureException(error);
+  }
 }
 
 export function buildUserProperties({
@@ -117,15 +186,11 @@ export async function trackEvent(
 ) {
   const sessionsConnected = walletKit.engine.signClient.session.getAll().length;
   try {
-    const [analytics, isTrackingEnabled] = store.get(analyticsAtom);
-    const [isEnabled, userId, walletInfo] = await Promise.all([
-      isTrackingEnabled,
+    const { clientPromise } = store.get(analyticsAtom);
+    const [userId, walletInfo] = await Promise.all([
       store.get(walletUserIdAtom),
       store.get(walletInfoAtom),
     ]);
-    if (!isEnabled) {
-      return;
-    }
     const userProperties = buildUserProperties({
       sessionsConnected,
       userId,
@@ -134,13 +199,12 @@ export async function trackEvent(
         navigator.userAgent,
       ),
     });
-    if (identifiedUsers.get(analytics) !== userId) {
-      await identifyUser(analytics, userId, userProperties);
-    }
-    await analytics.track(
-      eventName,
-      { ...userProperties, ...eventProperties },
-      analyticsOptions,
+    await sendAnalytics(clientPromise, userId, userProperties, (client) =>
+      client.track(
+        eventName,
+        { ...userProperties, ...eventProperties },
+        analyticsOptions,
+      ),
     );
   } catch (error) {
     Sentry.captureException(error);
@@ -164,7 +228,7 @@ export async function trackEvent(
  * The user is identified with these user properties whenever they change.
  */
 export default function useAnalytics() {
-  const [analytics, isTrackingEnabled] = useAtomValue(analyticsAtom);
+  const { clientPromise } = useAtomValue(analyticsAtom);
   const userId = useAtomValue(walletUserIdAtom);
   const walletInfo = useAtomValue(walletInfoAtom);
   const walletKit = useAtomValue(walletKitAtom);
@@ -185,10 +249,8 @@ export default function useAnalytics() {
   );
 
   useEffect(() => {
-    runIfTrackingEnabled(isTrackingEnabled, () =>
-      identifyUser(analytics, userId, userProperties),
-    );
-  }, [analytics, isTrackingEnabled, userId, userProperties]);
+    void refreshIdentity(clientPromise, userId, userProperties);
+  }, [clientPromise, userId, userProperties]);
 
   const track = useCallback(
     (eventName: string, eventProperties?: Record<string, unknown>) => {
@@ -196,11 +258,11 @@ export default function useAnalytics() {
         ...userProperties,
         ...eventProperties,
       };
-      runIfTrackingEnabled(isTrackingEnabled, () =>
-        analytics.track(eventName, allProperties, analyticsOptions),
+      void sendAnalytics(clientPromise, userId, userProperties, (client) =>
+        client.track(eventName, allProperties, analyticsOptions),
       );
     },
-    [analytics, isTrackingEnabled, userProperties],
+    [clientPromise, userId, userProperties],
   );
 
   const page = useCallback(
@@ -209,11 +271,11 @@ export default function useAnalytics() {
         ...userProperties,
         ...eventProperties,
       };
-      runIfTrackingEnabled(isTrackingEnabled, () =>
-        analytics.page(APP_NAME, pageName, allProperties, analyticsOptions),
+      void sendAnalytics(clientPromise, userId, userProperties, (client) =>
+        client.page(APP_NAME, pageName, allProperties, analyticsOptions),
       );
     },
-    [analytics, isTrackingEnabled, userProperties],
+    [clientPromise, userId, userProperties],
   );
 
   return useMemo(
