@@ -52,7 +52,7 @@ const appList = [
     id: "thorswap",
     name: "THORSwap",
     category: "deFi",
-    icon: "https://www.thorswap.finance/logo.png",
+    icon: "https://thorswap.finance/icons/thorswap/apple-touch-icon.png",
     url: "https://app.thorswap.finance/swap",
   },
   {
