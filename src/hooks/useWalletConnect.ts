@@ -63,7 +63,8 @@ import { handleTezosRequest } from "./requestHandlers/Tezos";
 import { Errors, rejectRequest } from "./requestHandlers/utils";
 import { handleWalletRequest } from "./requestHandlers/Wallet";
 import useAccounts from "./useAccounts";
-import useAnalytics from "./useAnalytics";
+import { trackEvent } from "./useAnalytics";
+import type { TrackEvent } from "./requestHandlers/analytics/types";
 import {
   queryKey as pendingProposalsQueryKey,
   useQueryFn as usePendingProposalsQueryFn,
@@ -159,10 +160,14 @@ export default function useWalletConnect() {
 
   const accounts = useAccounts(client);
 
-  const { track } = useAnalytics();
+  const track = useCallback<TrackEvent>(
+    (...args) => {
+      void trackEvent(jotaiStore, walletKit, ...args);
+    },
+    [jotaiStore, walletKit],
+  );
   // Topics of the sessions the dApp deleted, so their pending requests stop signing.
   const deletedTopicsRef = useRef(new Set<string>());
-  const trackRef = useRef(track);
   const {
     startSessionRequestAnalytics,
     expireSessionRequestAnalytics,
@@ -173,15 +178,11 @@ export default function useWalletConnect() {
     new Map<number, { name: string; url: string }>(),
   );
 
-  useEffect(() => {
-    trackRef.current = track;
-  }, [track]);
-
   const onProposalExpire = useCallback(
     ({ id }: WalletKitTypes.ProposalExpire) => {
       const metadata = proposalMetadataRef.current.get(id);
       proposalMetadataRef.current.delete(id);
-      trackRef.current("session_proposal_expired", {
+      track("session_proposal_expired", {
         proposal_id: id,
         dapp: metadata?.name,
         url: metadata?.url,
@@ -190,7 +191,7 @@ export default function useWalletConnect() {
         queryKey: pendingProposalsQueryKey,
       });
     },
-    [queryClient],
+    [queryClient, track],
   );
 
   const pendingProposalsQueryFn = usePendingProposalsQueryFn(walletKit);
