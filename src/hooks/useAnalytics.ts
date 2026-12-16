@@ -51,7 +51,7 @@ export const analyticsAtom = atom((get) => {
 });
 
 type AnalyticsClient = AnalyticsBrowser;
-type ClientPromise = Promise<{ client: AnalyticsClient } | null>;
+type LoadedClient = { client: AnalyticsClient };
 type UserProperties = ReturnType<typeof buildUserProperties>;
 
 const identifications = new WeakMap<
@@ -91,17 +91,12 @@ function identify(
 }
 
 async function ensureIdentified(
-  clientPromise: ClientPromise,
+  loaded: LoadedClient,
   userId: string,
   userProperties: UserProperties,
   refresh: boolean,
 ) {
-  const loaded = await clientPromise;
-  if (!loaded) {
-    return null;
-  }
   await identify(loaded.client, userId, userProperties, refresh);
-  return loaded;
 }
 
 /**
@@ -110,21 +105,14 @@ async function ensureIdentified(
  * the SDK failed to load or the identification failed. Failures are reported to Sentry, never thrown.
  */
 async function sendAnalytics(
-  clientPromise: ClientPromise,
+  loaded: LoadedClient,
   userId: string,
   userProperties: UserProperties,
   send: (client: AnalyticsClient) => Promise<unknown> | void,
 ) {
   try {
-    const loaded = await ensureIdentified(
-      clientPromise,
-      userId,
-      userProperties,
-      false,
-    );
-    if (loaded) {
-      await send(loaded.client);
-    }
+    await ensureIdentified(loaded, userId, userProperties, false);
+    await send(loaded.client);
   } catch (error) {
     Sentry.captureException(error);
   }
@@ -135,12 +123,12 @@ async function sendAnalytics(
  * Does nothing when tracking is disabled or the SDK failed to load. Failures are reported to Sentry, never thrown.
  */
 async function refreshIdentity(
-  clientPromise: ClientPromise,
+  loaded: LoadedClient,
   userId: string,
   userProperties: UserProperties,
 ) {
   try {
-    await ensureIdentified(clientPromise, userId, userProperties, true);
+    await ensureIdentified(loaded, userId, userProperties, true);
   } catch (error) {
     Sentry.captureException(error);
   }
@@ -169,6 +157,10 @@ type Store = ReturnType<typeof createStore>;
 async function resolveUserProperties(store: Store, walletKit: IWalletKit) {
   const sessionsConnected = Object.keys(walletKit.getActiveSessions()).length;
   const { clientPromise } = store.get(analyticsAtom);
+  const loaded = await clientPromise;
+  if (!loaded) {
+    return null;
+  }
   const [userId, walletInfo] = await Promise.all([
     store.get(walletUserIdAtom),
     store.get(walletInfoAtom),
@@ -181,7 +173,7 @@ async function resolveUserProperties(store: Store, walletKit: IWalletKit) {
       navigator.userAgent,
     ),
   });
-  return { clientPromise, userId, userProperties };
+  return { loaded, userId, userProperties };
 }
 
 async function sendEvent(
@@ -193,9 +185,12 @@ async function sendEvent(
   ) => Promise<unknown> | void,
 ) {
   try {
-    const { clientPromise, userId, userProperties } =
-      await resolveUserProperties(store, walletKit);
-    await sendAnalytics(clientPromise, userId, userProperties, (client) =>
+    const resolved = await resolveUserProperties(store, walletKit);
+    if (!resolved) {
+      return;
+    }
+    const { loaded, userId, userProperties } = resolved;
+    await sendAnalytics(loaded, userId, userProperties, (client) =>
       send(client, userProperties),
     );
   } catch (error) {
@@ -205,9 +200,12 @@ async function sendEvent(
 
 async function refreshCurrentIdentity(store: Store, walletKit: IWalletKit) {
   try {
-    const { clientPromise, userId, userProperties } =
-      await resolveUserProperties(store, walletKit);
-    await refreshIdentity(clientPromise, userId, userProperties);
+    const resolved = await resolveUserProperties(store, walletKit);
+    if (!resolved) {
+      return;
+    }
+    const { loaded, userId, userProperties } = resolved;
+    await refreshIdentity(loaded, userId, userProperties);
   } catch (error) {
     Sentry.captureException(error);
   }
@@ -215,7 +213,8 @@ async function refreshCurrentIdentity(store: Store, walletKit: IWalletKit) {
 
 /**
  * Sends an event without a React render: the user id, the wallet info and the sessions count
- * are resolved when called, and nothing is sent when tracking is disabled or the SDK failed to load.
+ * are resolved when called. When tracking is disabled or the SDK failed to load, it returns before
+ * requesting the user id and nothing is sent.
  * The sessions count is read before waiting for anything so it describes the state when the event occurred,
  * and the user is identified before the first event so it is attributed to them.
  *

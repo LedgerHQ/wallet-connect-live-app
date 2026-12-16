@@ -126,6 +126,24 @@ describe("useAnalytics", () => {
       expect(track).not.toHaveBeenCalled();
       expect(page).not.toHaveBeenCalled();
     });
+    it("does not request the user id when the user id never resolves", async () => {
+      const getUserId = vi.fn(() => new Promise<string>(() => undefined));
+      userId.current = getUserId;
+      const { result } = renderUseAnalytics(
+        "ledger-live-desktop",
+        MAC_UA,
+        false,
+      );
+      await waitFor(() => expect(result.current).not.toBeNull());
+
+      result.current.track("button_clicked");
+      result.current.page("Connect");
+      await flushPromises();
+
+      expect(getUserId).not.toHaveBeenCalled();
+      expect(track).not.toHaveBeenCalled();
+      expect(page).not.toHaveBeenCalled();
+    });
   });
 
   describe("when no write key is configured", () => {
@@ -513,13 +531,17 @@ describe("trackEvent", () => {
 
   it("snapshots the sessions count before waiting for the user id", async () => {
     let resolveUserId: (id: string) => void = () => undefined;
-    userId.current = () =>
-      new Promise<string>((resolve) => {
-        resolveUserId = resolve;
-      });
+    const getUserId = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveUserId = resolve;
+        }),
+    );
+    userId.current = getUserId;
 
     const tracking = trackEvent(createStore(), walletKit, "event");
     getActiveSessions.mockReturnValue(sessions(1));
+    await waitFor(() => expect(getUserId).toHaveBeenCalled());
     resolveUserId("user-id");
     await tracking;
 
@@ -650,5 +672,26 @@ describe("trackEvent", () => {
       expect.anything(),
       analyticsOptions,
     );
+  });
+
+  it.each([
+    ["tracking is disabled", () => (walletInfo.current.tracking = false)],
+    [
+      "no write key is configured",
+      () => vi.stubEnv("VITE_PUBLIC_SEGMENT_API_KEY_DESKTOP", ""),
+    ],
+    [
+      "the SDK fails to load",
+      () => load.mockRejectedValue(new Error("blocked")),
+    ],
+  ])("returns without requesting the user id when %s", async (_name, setup) => {
+    setup();
+    const getUserId = vi.fn(() => new Promise<string>(() => undefined));
+    userId.current = getUserId;
+
+    await trackEvent(createStore(), walletKit, "event");
+
+    expect(getUserId).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
   });
 });
