@@ -36,14 +36,17 @@ vi.mock("@/store/wallet-api.store", async () => {
 
 vi.mock("@/store/walletKit.store", async () => {
   const { atom } = await import("jotai");
-  return { walletKitAtom: atom({}) };
+  return {
+    walletKitAtom: atom({ getActiveSessions: () => ({ a: {}, b: {} }) }),
+  };
 });
 
 vi.mock("../useSessions", () => ({
-  default: vi.fn(() => ({ data: [{}, {}] })),
+  useSessionsCount: vi.fn(() => 2),
 }));
 
 const { default: useAnalytics, trackEvent } = await import("../useAnalytics");
+const { useSessionsCount } = await import("../useSessions");
 
 const MAC_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Electron/31.0.0 Safari/537.36";
@@ -190,6 +193,105 @@ describe("useAnalytics", () => {
     await waitFor(() => expect(track).toHaveBeenCalledTimes(1));
     expect(page).toHaveBeenCalledTimes(1);
     identify.mockReset();
+  });
+
+  it("does not suspend while the user id is pending and sends once it resolves", async () => {
+    let resolveUserId: (id: string) => void = () => undefined;
+    userId.current = () =>
+      new Promise<string>((resolve) => {
+        resolveUserId = resolve;
+      });
+
+    const { result } = renderUseAnalytics("ledger-live-desktop", MAC_UA);
+
+    expect(result.current).not.toBeNull();
+    result.current.track("button_clicked");
+    result.current.page("Connect");
+    await flushPromises();
+    expect(track).not.toHaveBeenCalled();
+    expect(page).not.toHaveBeenCalled();
+
+    resolveUserId("user-id");
+
+    await waitFor(() => expect(track).toHaveBeenCalledTimes(1));
+    expect(page).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the event order when the identity is refreshed between two events", async () => {
+    const resolvers: (() => void)[] = [];
+    identify.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    vi.mocked(useSessionsCount).mockReturnValue(2);
+    const { result, rerender } = renderUseAnalytics(
+      "ledger-live-desktop",
+      MAC_UA,
+    );
+    await waitFor(() => expect(identify).toHaveBeenCalledTimes(1));
+
+    result.current.track("A");
+    vi.mocked(useSessionsCount).mockReturnValue(3);
+    rerender();
+    await flushPromises();
+    result.current.track("B");
+    await flushPromises();
+
+    expect(identify).toHaveBeenCalledTimes(1);
+    expect(track).not.toHaveBeenCalled();
+
+    resolvers[0]();
+    await waitFor(() => expect(identify).toHaveBeenCalledTimes(2));
+    await flushPromises();
+    expect(track.mock.calls.map((call: unknown[]) => call[0])).toEqual(["A"]);
+
+    resolvers[1]();
+    await waitFor(() => expect(track).toHaveBeenCalledTimes(2));
+    expect(track.mock.calls.map((call: unknown[]) => call[0])).toEqual([
+      "A",
+      "B",
+    ]);
+    identify.mockReset();
+    vi.mocked(useSessionsCount).mockReturnValue(2);
+  });
+
+  it("refreshes the identity even when the pending identification failed", async () => {
+    identify.mockRejectedValueOnce(new Error("identify failed"));
+    vi.mocked(useSessionsCount).mockReturnValue(2);
+    const { rerender } = renderUseAnalytics("ledger-live-desktop", MAC_UA);
+    await waitFor(() => expect(identify).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(captureException).toHaveBeenCalledTimes(1));
+
+    vi.mocked(useSessionsCount).mockReturnValue(3);
+    rerender();
+
+    await waitFor(() => expect(identify).toHaveBeenCalledTimes(2));
+    identify.mockReset();
+    vi.mocked(useSessionsCount).mockReturnValue(2);
+  });
+
+  it("chains a refresh after a pending identification that fails", async () => {
+    let rejectFirst: (error: Error) => void = () => undefined;
+    identify.mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        rejectFirst = reject;
+      }),
+    );
+    const { rerender } = renderUseAnalytics("ledger-live-desktop", MAC_UA);
+    await waitFor(() => expect(identify).toHaveBeenCalledTimes(1));
+
+    vi.mocked(useSessionsCount).mockReturnValue(3);
+    rerender();
+    await flushPromises();
+    expect(identify).toHaveBeenCalledTimes(1);
+
+    rejectFirst(new Error("identify failed"));
+
+    await waitFor(() => expect(identify).toHaveBeenCalledTimes(2));
+    identify.mockReset();
+    vi.mocked(useSessionsCount).mockReturnValue(2);
   });
 
   it("reports a failure to identify the user", async () => {

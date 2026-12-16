@@ -7,9 +7,9 @@ import {
 import { AnalyticsBrowser } from "@segment/analytics-next";
 import * as Sentry from "@sentry/react";
 import type { IWalletKit } from "@reown/walletkit";
-import { atom, useAtomValue, type createStore } from "jotai";
+import { atom, useAtomValue, useStore, type createStore } from "jotai";
 import { useCallback, useEffect, useMemo } from "react";
-import useSessions from "./useSessions";
+import { useSessionsCount } from "./useSessions";
 
 export const analyticsOptions = { ip: "0.0.0.0" };
 
@@ -77,10 +77,9 @@ function identify(
   if (!refresh && current?.userId === userId) {
     return current.promise;
   }
-  const promise: Promise<unknown> = callIdentify(
-    client,
-    userId,
-    userProperties,
+  const run = () => callIdentify(client, userId, userProperties);
+  const promise: Promise<unknown> = (
+    current ? current.promise.catch(() => undefined).then(run) : run()
   ).catch((error: unknown) => {
     if (identifications.get(client)?.promise === promise) {
       identifications.delete(client);
@@ -165,6 +164,55 @@ export function buildUserProperties({
   };
 }
 
+type Store = ReturnType<typeof createStore>;
+
+async function resolveUserProperties(store: Store, walletKit: IWalletKit) {
+  const sessionsConnected = Object.keys(walletKit.getActiveSessions()).length;
+  const { clientPromise } = store.get(analyticsAtom);
+  const [userId, walletInfo] = await Promise.all([
+    store.get(walletUserIdAtom),
+    store.get(walletInfoAtom),
+  ]);
+  const userProperties = buildUserProperties({
+    sessionsConnected,
+    userId,
+    platformProperties: getPlatformProperties(
+      walletInfo.wallet.name,
+      navigator.userAgent,
+    ),
+  });
+  return { clientPromise, userId, userProperties };
+}
+
+async function sendEvent(
+  store: Store,
+  walletKit: IWalletKit,
+  send: (
+    client: AnalyticsClient,
+    userProperties: UserProperties,
+  ) => Promise<unknown> | void,
+) {
+  try {
+    const { clientPromise, userId, userProperties } =
+      await resolveUserProperties(store, walletKit);
+    await sendAnalytics(clientPromise, userId, userProperties, (client) =>
+      send(client, userProperties),
+    );
+  } catch (error) {
+    Sentry.captureException(error);
+  }
+}
+
+async function refreshCurrentIdentity(store: Store, walletKit: IWalletKit) {
+  try {
+    const { clientPromise, userId, userProperties } =
+      await resolveUserProperties(store, walletKit);
+    await refreshIdentity(clientPromise, userId, userProperties);
+  } catch (error) {
+    Sentry.captureException(error);
+  }
+}
+
 /**
  * Sends an event without a React render: the user id, the wallet info and the sessions count
  * are resolved when called, and nothing is sent when tracking is disabled or the SDK failed to load.
@@ -179,110 +227,62 @@ export function buildUserProperties({
  * @param eventProperties - Properties merged over the user properties.
  */
 export async function trackEvent(
-  store: ReturnType<typeof createStore>,
+  store: Store,
   walletKit: IWalletKit,
   eventName: string,
   eventProperties?: Record<string, unknown>,
 ) {
-  try {
-    const sessionsConnected = Object.keys(walletKit.getActiveSessions()).length;
-    const { clientPromise } = store.get(analyticsAtom);
-    const [userId, walletInfo] = await Promise.all([
-      store.get(walletUserIdAtom),
-      store.get(walletInfoAtom),
-    ]);
-    const userProperties = buildUserProperties({
-      sessionsConnected,
-      userId,
-      platformProperties: getPlatformProperties(
-        walletInfo.wallet.name,
-        navigator.userAgent,
-      ),
-    });
-    await sendAnalytics(clientPromise, userId, userProperties, (client) =>
-      client.track(
-        eventName,
-        { ...userProperties, ...eventProperties },
-        analyticsOptions,
-      ),
-    );
-  } catch (error) {
-    Sentry.captureException(error);
-  }
+  await sendEvent(store, walletKit, (client, userProperties) =>
+    client.track(
+      eventName,
+      { ...userProperties, ...eventProperties },
+      analyticsOptions,
+    ),
+  );
 }
 
 /**
- * Provides `track` and `page` analytics functions, and identifies the user.
+ * Provides `track` and `page` analytics functions, and keeps the user identified.
  *
- * The hook suspends until the user id, the wallet info and the sessions are loaded,
- * and re-renders when the sessions count changes. If you only need to track events
- * and do not want to wait for them, use `trackEvent` instead.
+ * The hook never suspends on the user id or the wallet info: they are resolved when an event is sent,
+ * so screens render without waiting for the wallet. It re-identifies the user when the sessions count changes.
+ * Events are fire and forget, sent in call order once tracking consent, the SDK and the identification are ready.
  *
  * Takes no parameters.
  *
  * @returns An object with:
  * - `track(eventName, eventProperties?)`: sends an event with the user properties merged with `eventProperties`.
  * - `page(pageName, eventProperties?)`: sends a page view with the user properties merged with `eventProperties`.
- *
- * Both functions change when the user id, the platform or the sessions count change.
- * The user is identified with these user properties whenever they change.
  */
 export default function useAnalytics() {
-  const { clientPromise } = useAtomValue(analyticsAtom);
-  const userId = useAtomValue(walletUserIdAtom);
-  const walletInfo = useAtomValue(walletInfoAtom);
+  const store = useStore();
   const walletKit = useAtomValue(walletKitAtom);
-  const sessions = useSessions(walletKit);
-  const sessionsConnected = sessions.data.length;
-
-  const walletName = walletInfo.wallet.name;
-
-  const platformProperties = useMemo(
-    () => getPlatformProperties(walletName, navigator.userAgent),
-    [walletName],
-  );
-
-  const userProperties = useMemo(
-    () =>
-      buildUserProperties({ sessionsConnected, userId, platformProperties }),
-    [sessionsConnected, userId, platformProperties],
-  );
+  const sessionsConnected = useSessionsCount(walletKit);
 
   useEffect(() => {
-    void refreshIdentity(clientPromise, userId, userProperties);
-  }, [clientPromise, userId, userProperties]);
+    void refreshCurrentIdentity(store, walletKit);
+  }, [store, walletKit, sessionsConnected]);
 
   const track = useCallback(
     (eventName: string, eventProperties?: Record<string, unknown>) => {
-      const allProperties = {
-        ...userProperties,
-        ...eventProperties,
-      };
-      void sendAnalytics(clientPromise, userId, userProperties, (client) =>
-        client.track(eventName, allProperties, analyticsOptions),
-      );
+      void trackEvent(store, walletKit, eventName, eventProperties);
     },
-    [clientPromise, userId, userProperties],
+    [store, walletKit],
   );
 
   const page = useCallback(
     (pageName: string, eventProperties?: Record<string, unknown>) => {
-      const allProperties = {
-        ...userProperties,
-        ...eventProperties,
-      };
-      void sendAnalytics(clientPromise, userId, userProperties, (client) =>
-        client.page(APP_NAME, pageName, allProperties, analyticsOptions),
+      void sendEvent(store, walletKit, (client, userProperties) =>
+        client.page(
+          APP_NAME,
+          pageName,
+          { ...userProperties, ...eventProperties },
+          analyticsOptions,
+        ),
       );
     },
-    [clientPromise, userId, userProperties],
+    [store, walletKit],
   );
 
-  return useMemo(
-    () => ({
-      track,
-      page,
-    }),
-    [track, page],
-  );
+  return useMemo(() => ({ track, page }), [track, page]);
 }

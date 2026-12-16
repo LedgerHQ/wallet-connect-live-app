@@ -135,9 +135,7 @@ export const rootRoute = createRootRoute({
                         initialRequestId={requestId}
                         initialSessionTopic={sessionTopic}
                       />
-                      <Suspense fallback={rootLoader}>
-                        <Outlet />
-                      </Suspense>
+                      <Outlet />
                     </SnackbarProvider>
                   )}
                 </ErrorBoundary>
