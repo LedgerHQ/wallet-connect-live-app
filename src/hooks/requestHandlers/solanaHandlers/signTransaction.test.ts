@@ -302,6 +302,73 @@ describe("Testing sign transaction on Solana", () => {
     acceptRequestSpy.mockReset();
   });
 
+  it("should accept the sign transaction request for a v1 transaction whose fees another account pays", async () => {
+    const account = {
+      id: "2fa370fd-2210-5487-b9c9-bc36971ebc72",
+      address: "4iWtrn54zi89sHQv6xHyYwDsrPJvqcSKRJGBLrbErCsx",
+      name: "Solana Account",
+      currency: "solana",
+      blockHeight: 0,
+      balance: BigNumber(0),
+      spendableBalance: BigNumber(0),
+      lastSyncDate: new Date(),
+    };
+
+    // Transfer in the v1 format (SIMD-0385): 0x81 prefix, signatures after the message.
+    // Fee payer 8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR at index 0, the account signs at index 1.
+    const unsignedTransaction =
+      "gQIAAQQAAAB+12U86SX+L62A0c7ukLdakOC06FjKqDWl+oOmrwkD8gEDAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI3NaziKyCZH4sQdjxlyAEEsycLhyQPWK6FJrb9j7r0jwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwgEAAAICDAABAAIAAABAQg8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    const signedTransaction =
+      "gQIAAQQAAAB+12U86SX+L62A0c7ukLdakOC06FjKqDWl+oOmrwkD8gEDAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI3NaziKyCZH4sQdjxlyAEEsycLhyQPWK6FJrb9j7r0jwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwgEAAAICDAABAAIAAABAQg8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB";
+    const walletAPIClient = {
+      transaction: {
+        sign: vi.fn(() =>
+          Promise.resolve(Buffer.from(signedTransaction, "base64")),
+        ),
+      },
+    } as unknown as WalletAPIClient;
+
+    const walletKit = {} as IWalletKit;
+    const topic = "topic";
+    const id = 0;
+    const request: SOLANA_REQUESTS = {
+      method: SOLANA_SIGNING_METHODS.SOLANA_SIGN_TRANSACTION,
+      params: {
+        transaction: unsignedTransaction,
+        pubkey: account.address,
+      },
+    };
+
+    const acceptRequestSpy = vi.spyOn(utils, "acceptRequest");
+    acceptRequestSpy.mockImplementationOnce(() => Promise.resolve());
+
+    await signTransaction(
+      request,
+      topic,
+      id,
+      "any random value",
+      [account],
+      walletAPIClient,
+      walletKit,
+    );
+
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const { sign } = walletAPIClient.transaction;
+    expect(sign).toHaveBeenCalledTimes(1);
+    expect(sign).toHaveBeenCalledWith(
+      account.id,
+      expect.objectContaining({ raw: unsignedTransaction }),
+    );
+
+    expect(acceptRequestSpy).toHaveBeenCalledTimes(1);
+    expect(acceptRequestSpy).toHaveBeenCalledWith(walletKit, topic, id, {
+      signature: base58.encode(new Uint8Array(64).fill(1)),
+      transaction: signedTransaction,
+    });
+
+    acceptRequestSpy.mockReset();
+  });
+
   it("should throw an error when the provided pubkey does not match the account address", async () => {
     const account: Account = {
       id: "2fa370fd-2210-5487-b9c9-bc36971ebc72",
