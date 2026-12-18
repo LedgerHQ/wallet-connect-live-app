@@ -1,3 +1,4 @@
+import { getPageBackground } from "@/styles/pageBackground";
 import { Container } from "@/styles/styles";
 import { Logo } from "@/icons/LedgerLiveLogo";
 import LogoContainer from "@/components/atoms/logoContainers/LedgerLogoContainer";
@@ -14,7 +15,8 @@ type Props = {
   error?: boolean;
 };
 export default function LogoHeader({ iconProposer, error }: Props) {
-  const { colors } = useTheme();
+  const theme = useTheme();
+  const { colors } = theme;
   const [hasImageError, setHasImageError] = useState(false);
 
   useEffect(() => {
@@ -61,7 +63,7 @@ export default function LogoHeader({ iconProposer, error }: Props) {
                   borderRadius: "50%",
                   transform: "translateX(-4px)",
                   zIndex: -1,
-                  border: `4px solid ${colors.background.main}`,
+                  border: `4px solid ${getPageBackground(theme)}`,
                 }}
               ></div>
               {hasImageError ? (

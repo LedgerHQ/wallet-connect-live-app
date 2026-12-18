@@ -1,4 +1,5 @@
 import { createGlobalStyle } from "styled-components";
+import { getPageBackground } from "./pageBackground";
 import reset from "./reset";
 
 // Workaround for prettier
@@ -9,7 +10,7 @@ const GlobalStyle = styled.createGlobalStyle`
 
   body {
     font-family: Inter;
-    background-color: ${({ theme }) => theme.colors.background.main};
+    background-color: ${({ theme }) => getPageBackground(theme)};
   }
 
   * {
