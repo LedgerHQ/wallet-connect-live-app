@@ -3,7 +3,10 @@ import { NotInLedgerWallet } from "@/components/NotInLedgerWallet";
 import { DOWNLOAD_URL, getOpenInLedgerWalletUrl } from "@/utils/ledgerWallet";
 import { render, screen } from "@/tests/test.utils";
 import { fireEvent } from "@testing-library/react";
-import { detectLedgerWalletHost } from "@/store/wallet-api.store";
+import {
+  detectLedgerWalletHost,
+  hasLedgerWalletBridge,
+} from "@/store/wallet-api.store";
 
 describe("Not In Ledger Wallet Screen", () => {
   afterEach(() => {
@@ -106,5 +109,20 @@ describe("detectLedgerWalletHost", () => {
 
   it("should not detect a top level browser tab", () => {
     expect(detectLedgerWalletHost(fakeWindow())).toBe(false);
+  });
+
+  describe("hasLedgerWalletBridge", () => {
+    it("is true on Ledger Wallet desktop and mobile", () => {
+      expect(hasLedgerWalletBridge(fakeWindow({ ElectronWebview: {} }))).toBe(
+        true,
+      );
+      expect(
+        hasLedgerWalletBridge(fakeWindow({ ReactNativeWebView: {} })),
+      ).toBe(true);
+    });
+
+    it("is false in an iframe without a bridge (Ledger Enterprise)", () => {
+      expect(hasLedgerWalletBridge(fakeWindow({ top: {} }))).toBe(false);
+    });
   });
 });
