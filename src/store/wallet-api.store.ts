@@ -42,15 +42,21 @@ function isInIframe(win: Window) {
 // - desktop: `ElectronWebview` exposed by the webview preloader
 // - mobile: `ReactNativeWebView` injected by react-native-webview
 // - iframe (e.g. Ledger Enterprise): no bridge, the transport posts to `window.top`
+export function hasLedgerWalletBridge(win: Window) {
+  return Boolean(win.ElectronWebview ?? win.ReactNativeWebView);
+}
+
 export function detectLedgerWalletHost(win: Window) {
-  return (
-    Boolean(win.ElectronWebview ?? win.ReactNativeWebView) || isInIframe(win)
-  );
+  return hasLedgerWalletBridge(win) || isInIframe(win);
 }
 
 export const isInLedgerWallet =
   isSimulator ||
   (typeof window !== "undefined" && detectLedgerWalletHost(window));
+
+/** Ledger Wallet desktop or mobile, as opposed to a host that frames the app (Ledger Enterprise). */
+export const isInLedgerWalletApp =
+  typeof window !== "undefined" && hasLedgerWalletBridge(window);
 
 export const transportAtom = atom(() => {
   if (typeof window === "undefined") {
