@@ -1,4 +1,9 @@
-import type { WalletAPIClient } from "@ledgerhq/wallet-api-client";
+import {
+  RpcError,
+  RpcErrorCode,
+  ServerError,
+  type WalletAPIClient,
+} from "@ledgerhq/wallet-api-client";
 import type { Verify } from "@walletconnect/types";
 import { z } from "zod";
 
@@ -33,8 +38,26 @@ export type PerpsRedirectConfig = {
 };
 
 /**
+ * Whether the host refused a request because it does not implement it or did not grant it to
+ * this live app: asking again will not change the answer.
+ */
+export function isUnsupportedRequestError(error: unknown): boolean {
+  if (error instanceof RpcError) {
+    return error.getCode() === RpcErrorCode.METHOD_NOT_FOUND;
+  }
+  if (error instanceof ServerError) {
+    const code = error.getCode();
+    return code === "NOT_IMPLEMENTED_BY_WALLET" || code === "PERMISSION_DENIED";
+  }
+  return false;
+}
+
+/**
  * The redirect config when Ledger Wallet enables both the redirect and its perps integration,
  * `null` otherwise, including on a Ledger Wallet that does not expose these flags.
+ *
+ * Rejects on any other failure of the request, so that a transient one can be retried instead
+ * of being taken for disabled flags.
  */
 export async function fetchPerpsRedirectConfig(
   client: WalletAPIClient,
@@ -43,18 +66,23 @@ export async function fetchPerpsRedirectConfig(
   const perpsFlagId = PERPS_FLAG_ID_BY_WALLET[walletName];
   if (!perpsFlagId) return null;
 
+  let response: unknown;
   try {
-    const response = await client.request("custom.featureFlags.get", {
+    response = await client.request("custom.featureFlags.get", {
       featureFlagIds: [REDIRECT_FLAG_ID, perpsFlagId],
     });
-    const { features } = featureFlagsResponseSchema.parse(response);
-    const redirect = redirectFlagSchema.safeParse(features[REDIRECT_FLAG_ID]);
-    const perps = enabledFlagSchema.safeParse(features[perpsFlagId]);
-    if (!redirect.success || !perps.success) return null;
-    return redirect.data.params;
-  } catch {
-    return null;
+  } catch (error) {
+    if (isUnsupportedRequestError(error)) return null;
+    throw error;
   }
+
+  const parsed = featureFlagsResponseSchema.safeParse(response);
+  if (!parsed.success) return null;
+  const { features } = parsed.data;
+  const redirect = redirectFlagSchema.safeParse(features[REDIRECT_FLAG_ID]);
+  const perps = enabledFlagSchema.safeParse(features[perpsFlagId]);
+  if (!redirect.success || !perps.success) return null;
+  return redirect.data.params;
 }
 
 function getHostname(url: string | undefined): string | undefined {
