@@ -28,6 +28,7 @@ vi.mock("@/store/walletKit.store", async (importOriginal) => ({
 
 vi.mock("@/store/wallet-api.store", () => ({
   isInLedgerWallet: true,
+  isInLedgerWalletApp: true,
   walletAPIClientAtom: atom(null),
   walletInfoAtom: atom(() =>
     Promise.resolve({
