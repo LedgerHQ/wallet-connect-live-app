@@ -74,7 +74,14 @@
     "wallet.info",
     "wallet.capabilities",
     "custom.signature.cancel",
-    "custom.walletconnect.sessionApproved"
+    "custom.walletconnect.sessionApproved",
+    "custom.featureFlags.get",
+    "custom.deeplink.open"
+  ],
+  "featureFlags": [
+    "ptxPerpsWalletConnectRedirect",
+    "ptxPerpsLiveApp",
+    "ptxPerpsLiveAppMobile"
   ],
   "domains": ["http://", "https://"]
 }
