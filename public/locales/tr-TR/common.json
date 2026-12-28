@@ -119,5 +119,18 @@
   },
   "backToBrowserModal" : {
     "message" : "Devam etmek için tarayıcınıza geri dönün"
+  },
+  "perpsRedirect" : {
+    "banner" : {
+      "title" : "Ledger Wallet'ta sürekli vadeli (perpetual) işlemler yapın",
+      "description" : "Şeffaf İmzalama ile doğrudan Ledger Wallet'ta Hyperliquid üzerinde işlem yapın.",
+      "cta" : "Keşfet"
+    },
+    "dialog" : {
+      "title" : "Doğrudan Ledger Wallet'ta sürekli vadeli işlemler yapın",
+      "description" : "Ledger Wallet'tan ayrılmadan Hyperliquid'e erişin ve işlemleri Ledger cihazınızda Şeffaf İmzalama ile doğrulayın.",
+      "cta" : "Hyperliquid'i keşfet"
+    },
+    "exploreError" : "Ledger Wallet sürekli vadeli (perpetual) işlemleri açamadı. Lütfen tekrar deneyin."
   }
 }
