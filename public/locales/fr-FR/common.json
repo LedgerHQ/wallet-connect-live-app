@@ -119,5 +119,18 @@
   },
   "backToBrowserModal" : {
     "message" : "Retournez sur votre navigateur pour continuer"
+  },
+  "perpsRedirect" : {
+    "banner" : {
+      "title" : "Tradez des perps via Ledger Wallet",
+      "description" : "Tradez sur Hyperliquid via Ledger Wallet avec la signature en clair.",
+      "cta" : "Explorer"
+    },
+    "dialog" : {
+      "title" : "Tradez des perps via Ledger Wallet",
+      "description" : "Accédez à Hyperliquid sans quitter Ledger Wallet, et vérifiez vos transactions en clair sur votre appareil Ledger.",
+      "cta" : "Explorer Hyperliquid"
+    },
+    "exploreError" : "Échec du chargement des marchés perpétuels. Veuillez réessayer."
   }
 }
