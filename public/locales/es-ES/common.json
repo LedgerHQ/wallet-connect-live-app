@@ -119,5 +119,18 @@
   },
   "backToBrowserModal" : {
     "message" : "Vuelve al navegador para continuar"
+  },
+  "perpsRedirect" : {
+    "banner" : {
+      "title" : "Opera con contratos perpetuos en Ledger Wallet",
+      "description" : "Opera en Hyperliquid directamente desde Ledger Wallet con Firma Visible.",
+      "cta" : "Explorar"
+    },
+    "dialog" : {
+      "title" : "Opera con contratos perpetuos directamente desde Ledger Wallet",
+      "description" : "Accede a Hyperliquid sin salir de Ledger Wallet y revisa las transacciones con Firma Visible en tu dispositivo Ledger.",
+      "cta" : "Explora Hyperliquid"
+    },
+    "exploreError" : "Ledger Wallet no ha podido abrir Perps. Inténtalo de nuevo."
   }
 }

@@ -119,5 +119,18 @@
   },
   "backToBrowserModal" : {
     "message" : "Вернитесь в браузер для продолжения"
+  },
+  "perpsRedirect" : {
+    "banner" : {
+      "title" : "Торгуйте перпсами в Ledger Wallet",
+      "description" : "Торгуйте на Hyperliquid прямо в Ledger Wallet с «Прозрачной подписью».",
+      "cta" : "Попробовать"
+    },
+    "dialog" : {
+      "title" : "Торгуйте перпсами прямо в Ledger Wallet",
+      "description" : "Пользуйтесь Hyperliquid, не закрывая Ledger Wallet, и проверяйте транзакции Прозрачной подписью на устройстве Ledger.",
+      "cta" : "Попробовать Hyperliquid"
+    },
+    "exploreError" : "Ledger Wallet не удалось открыть перпсы. Повторите попытку."
   }
 }

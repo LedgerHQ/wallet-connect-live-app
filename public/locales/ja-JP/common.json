@@ -119,5 +119,18 @@
   },
   "backToBrowserModal" : {
     "message" : "ブラウザに戻って続行してください"
+  },
+  "perpsRedirect" : {
+    "banner" : {
+      "title" : "Ledger Walletで無期限先物をトレード",
+      "description" : "Ledger Walletから直接、クリア署名を使用してHyperliquidでトレードできます。",
+      "cta" : "探索"
+    },
+    "dialog" : {
+      "title" : "Ledger Walletで無期限先物を直接トレード",
+      "description" : "Ledger Walletを離れることなくHyperliquidにアクセスし、Ledgerデバイスでクリア署名を使ってトランザクションを確認できます。",
+      "cta" : "Hyperliquidを探索する"
+    },
+    "exploreError" : "Ledger Walletで無期限先物を開けませんでした。もう一度お試しください。"
   }
 }

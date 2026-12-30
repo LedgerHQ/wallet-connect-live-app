@@ -119,5 +119,18 @@
   },
   "backToBrowserModal" : {
     "message" : "Gehe zurück zu deinem Browser, um fortzufahren"
+  },
+  "perpsRedirect" : {
+    "banner" : {
+      "title" : "Perps in Ledger Wallet handeln",
+      "description" : "Handle direkt in Ledger Wallet mit eindeutigem Signieren auf Hyperliquid.",
+      "cta" : "Entdecken"
+    },
+    "dialog" : {
+      "title" : "Handle Perps direkt in Ledger Wallet",
+      "description" : "Greife auf Hyperliquid zu, ohne Ledger Wallet zu verlassen, und überprüfe Transaktionen mit der Funktion „Eindeutiges Signieren“ auf deinem Ledger-Gerät.",
+      "cta" : "Hyperliquid entdecken"
+    },
+    "exploreError" : "Ledger Wallet konnte Perps nicht öffnen. Bitte versuche es noch einmal."
   }
 }

@@ -119,5 +119,18 @@
   },
   "backToBrowserModal" : {
     "message" : "กลับไปที่เบราว์เซอร์เพื่อดำเนินการต่อ"
+  },
+  "perpsRedirect" : {
+    "banner" : {
+      "title" : "เทรดสัญญาซื้อขายล่วงหน้า (Perps) ในแอป Ledger Wallet",
+      "description" : "เทรดบน Hyperliquid ได้โดยตรงในแอป Ledger Wallet พร้อมฟีเจอร์ Clear Signing",
+      "cta" : "สำรวจ"
+    },
+    "dialog" : {
+      "title" : "เทรดสัญญาซื้อขายล่วงหน้า (Perps) ได้โดยตรงในแอป Ledger Wallet",
+      "description" : "ใช้งาน Hyperliquid ได้โดยไม่ต้องออกจากแอป Ledger Wallet และตรวจสอบธุรกรรมด้วยฟีเจอร์ Clear Signing บนอุปกรณ์ Ledger ของคุณ",
+      "cta" : "ใช้งาน Hyperliquid"
+    },
+    "exploreError" : "แอป Ledger Wallet ไม่สามารถเปิดสัญญาซื้อขายล่วงหน้า (Perps) ได้ โปรดลองอีกครั้ง"
   }
 }

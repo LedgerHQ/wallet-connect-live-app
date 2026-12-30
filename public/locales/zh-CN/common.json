@@ -119,5 +119,18 @@
   },
   "backToBrowserModal" : {
     "message" : "返回浏览器以继续"
+  },
+  "perpsRedirect" : {
+    "banner" : {
+      "title" : "在 Ledger Wallet 中交易永续合约 (Perps)",
+      "description" : "直接在 Ledger Wallet 中通过 Clear Signing 透明签名进行 Hyperliquid 交易。",
+      "cta" : "探索"
+    },
+    "dialog" : {
+      "title" : "直接在 Ledger Wallet 中交易永续合约 (Perps)",
+      "description" : "无需离开 Ledger Wallet 即可访问 Hyperliquid，并在您的 Ledger 设备上通过 Clear Signing 透明签名核对交易。",
+      "cta" : "探索 Hyperliquid"
+    },
+    "exploreError" : "Ledger Wallet 无法打开永续合约 (Perps)。请重试。"
   }
 }

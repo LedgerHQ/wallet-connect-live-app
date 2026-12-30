@@ -119,5 +119,18 @@
   },
   "backToBrowserModal" : {
     "message" : "Volte ao seu navegador para continuar"
+  },
+  "perpsRedirect" : {
+    "banner" : {
+      "title" : "Negocie contratos perpétuos na Ledger Wallet",
+      "description" : "Negocie na Hyperliquid diretamente na Ledger Wallet com assinatura transparente.",
+      "cta" : "Descobrir"
+    },
+    "dialog" : {
+      "title" : "Negocie contratos perpétuos diretamente na Ledger Wallet",
+      "description" : "Acesse a Hyperliquid sem sair da Ledger Wallet e revise transações com a assinatura transparente em seu dispositivo Ledger.",
+      "cta" : "Explore a Hyperliquid"
+    },
+    "exploreError" : "A Ledger Wallet não pôde abrir os perpétuos. Tente novamente."
   }
 }
